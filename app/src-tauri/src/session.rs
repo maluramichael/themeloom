@@ -277,12 +277,12 @@ mod tests {
         let out =
             VisualStyle::from_bytes(&stamped(&style, "RoyaleViolet.msstyles").to_bytes()).unwrap();
         let v = out.version_info().unwrap().unwrap();
-        assert_eq!(v.get("ProductName").as_deref(), Some("Royale Violet"));
+        assert_eq!(v.get("ProductName"), Some("Royale Violet"));
         assert_eq!(
-            v.get("OriginalFilename").as_deref(),
+            v.get("OriginalFilename"),
             Some("RoyaleViolet.msstyles")
         );
-        assert_ne!(v.get("CompanyName").as_deref(), Some("Microsoft"));
+        assert_ne!(v.get("CompanyName"), Some("Microsoft"));
         assert!(!v
             .get("FileDescription")
             .unwrap_or_default()
