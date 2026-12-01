@@ -597,6 +597,44 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             })?;
             to(summary(&s))
         }
+        "uxtheme_inspect" => {
+            let a: PathArg = arg(&args)?;
+            let data = std::fs::read(&a.path).map_err(|e| format!("{}: {e}", a.path))?;
+            let id = themeloom_core::uxtheme::identify(&data).map_err(|e| e.to_string())?;
+            Ok(json!({
+                "version": id.build.version,
+                "label": id.build.label,
+                "patched": id.state == themeloom_core::uxtheme::State::Patched,
+            }))
+        }
+        "uxtheme_patch" => {
+            #[derive(Deserialize)]
+            struct A {
+                input: String,
+                output: String,
+                #[serde(default)]
+                restore: bool,
+            }
+            let a: A = arg(&args)?;
+            use themeloom_core::uxtheme;
+            let data = std::fs::read(&a.input).map_err(|e| format!("{}: {e}", a.input))?;
+            let out = if a.restore {
+                uxtheme::unpatch(&data)
+            } else {
+                uxtheme::patch(&data).map(|(d, _)| d)
+            }
+            .map_err(|e| e.to_string())?;
+            let id = uxtheme::identify(&out).map_err(|e| e.to_string())?;
+            let tmp = format!("{}.themeloom-tmp", a.output);
+            std::fs::write(&tmp, &out).map_err(|e| format!("{tmp}: {e}"))?;
+            std::fs::rename(&tmp, &a.output).map_err(|e| format!("{}: {e}", a.output))?;
+            Ok(json!({
+                "version": id.build.version,
+                "label": id.build.label,
+                "patched": id.state == uxtheme::State::Patched,
+                "output": a.output,
+            }))
+        }
         "parse_color" => {
             let v = args
                 .get("value")

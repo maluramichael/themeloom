@@ -6,6 +6,7 @@ pub mod dib;
 pub mod ini;
 pub mod msstyles;
 pub mod render;
+pub mod uxtheme;
 pub mod version;
 
 pub use color::{Adjust, Hsl, Rgb};

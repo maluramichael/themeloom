@@ -78,3 +78,18 @@ export async function confirmDialog(title, body, okLabel, cancelLabel) {
   const { ask } = await dialog();
   return ask(body, { title, kind: "warning", okLabel, cancelLabel });
 }
+
+const DLL_FILTER = { name: "uxtheme.dll", extensions: ["dll"] };
+
+export async function pickDll(title) {
+  if (!inTauri) return window.prompt(title, "") || null;
+  const { open } = await dialog();
+  const p = await open({ title, multiple: false, filters: [DLL_FILTER] });
+  return typeof p === "string" ? p : null;
+}
+
+export async function pickDllSave(title, defaultPath) {
+  if (!inTauri) return window.prompt(title, defaultPath) || null;
+  const { save } = await dialog();
+  return (await save({ title, defaultPath, filters: [DLL_FILTER] })) || null;
+}

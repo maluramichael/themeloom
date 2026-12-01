@@ -15,6 +15,7 @@ export function useThemeloom() {
   const [selection, setSelection] = useState(null); // { section, state }
   const [bitmap, setBitmap] = useState(null); // resource name
   const [recolorOpen, setRecolorOpen] = useState(false);
+  const [xpOpen, setXpOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [recent, setRecent] = useState(recentFiles);
   const [busy, setBusy] = useState(false);
@@ -202,6 +203,8 @@ export function useThemeloom() {
     selectBitmap,
     recolorOpen,
     setRecolorOpen,
+    xpOpen,
+    setXpOpen,
     toasts,
     toast,
     dismissToast,

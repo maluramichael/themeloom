@@ -65,6 +65,14 @@ enum Cmd {
         #[arg(long)]
         name: Option<String>,
     },
+    /// Write a copy of XP's uxtheme.dll that accepts unsigned visual styles
+    /// (or, with --restore, the original bytes back)
+    PatchUxtheme {
+        input: PathBuf,
+        output: PathBuf,
+        #[arg(long)]
+        restore: bool,
+    },
     /// Render a preview scene as PNG (text is listed, not drawn)
     Preview {
         file: PathBuf,
@@ -185,6 +193,31 @@ fn run(cli: Cli) -> Result<(), String> {
                 rep.bitmaps_changed,
                 rep.bitmaps_copied,
                 rep.ini_values_changed
+            );
+        }
+        Cmd::PatchUxtheme {
+            input,
+            output,
+            restore,
+        } => {
+            use themeloom_core::uxtheme;
+            let data = std::fs::read(&input).map_err(|e| format!("{}: {e}", input.display()))?;
+            let before = uxtheme::identify(&data).map_err(|e| e.to_string())?;
+            let out = if restore {
+                uxtheme::unpatch(&data).map_err(|e| e.to_string())?
+            } else {
+                uxtheme::patch(&data).map_err(|e| e.to_string())?.0
+            };
+            std::fs::write(&output, &out).map_err(|e| format!("{}: {e}", output.display()))?;
+            let after = uxtheme::identify(&out).map_err(|e| e.to_string())?;
+            println!(
+                "{} {} ({}): {:?} -> {:?}, written to {}",
+                input.display(),
+                before.build.version,
+                before.build.label,
+                before.state,
+                after.state,
+                output.display()
             );
         }
         Cmd::Repack {

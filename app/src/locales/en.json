@@ -151,5 +151,30 @@
     "discardBody": "“{{name}}” has changes that are not saved yet. Discard them?",
     "discardOk": "Discard",
     "discardCancel": "Cancel"
+  },
+  "xp": {
+    "button": "Prepare XP",
+    "title": "Your own styles on Windows XP",
+    "intro": "XP only loads visual styles signed by Microsoft. With a patched uxtheme.dll it accepts yours too. Themeloom writes a patched copy and leaves the original alone.",
+    "where": "Copy C:\\WINDOWS\\system32\\uxtheme.dll from your XP machine to this computer.",
+    "pick": "Choose uxtheme.dll …",
+    "pickTitle": "Choose uxtheme.dll from Windows XP",
+    "saveTitle": "Save copy",
+    "unknown": "Themeloom does not know this uxtheme.dll",
+    "isOriginal": "original",
+    "isPatched": "already patched",
+    "other": "Other file",
+    "writePatched": "Save patched copy …",
+    "writeOriginal": "Restore original copy …",
+    "done": "Saved {{file}}.",
+    "stepsTitle": "Getting the copy onto XP",
+    "steps": [
+      "Back up the original uxtheme.dll.",
+      "Put the patched file into C:\\WINDOWS\\system32\\dllcache\\uxtheme.dll first. Otherwise Windows File Protection brings the original back.",
+      "Replace C:\\WINDOWS\\system32\\uxtheme.dll. It is in use while XP runs: replace it at boot (MoveFileEx with AllowProtectedRenames=1 under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager) or from the Recovery Console.",
+      "Restart and double-click your style."
+    ],
+    "note": "Supported: uxtheme.dll 6.0.2900.5512 (XP SP3). Other versions are refused instead of guessed.",
+    "close": "Close"
   }
 }

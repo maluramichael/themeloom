@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { FolderOpen, Palette, Redo2, Save, ShieldCheck, Undo2, X } from "lucide-react";
+import { FolderOpen, MonitorCog, Palette, Redo2, Save, ShieldCheck, Undo2, X } from "lucide-react";
 import Logo from "./Logo";
 import { setLanguage } from "../i18n";
 
@@ -120,6 +120,16 @@ export default function TopBar({ app }) {
           </button>
         </>
       )}
+      <button
+        className={"btn btn-ghost " + (s?.open ? "btn-icon" : "ml-auto")}
+        onClick={() => app.setXpOpen(true)}
+        title={t("xp.title")}
+        aria-label={t("xp.button")}
+        data-testid="xp-open"
+      >
+        <MonitorCog size={16} />
+        {!s?.open && t("xp.button")}
+      </button>
       <select
         className="select w-[62px]"
         value={i18n.language?.slice(0, 2)}

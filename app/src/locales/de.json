@@ -151,5 +151,30 @@
     "discardBody": "„{{name}}“ hat Änderungen, die noch nicht gespeichert sind. Verwerfen?",
     "discardOk": "Verwerfen",
     "discardCancel": "Abbrechen"
+  },
+  "xp": {
+    "button": "XP vorbereiten",
+    "title": "Eigene Styles auf Windows XP",
+    "intro": "XP lädt nur Visual Styles, die Microsoft signiert hat. Mit einer gepatchten uxtheme.dll nimmt es auch deine. Themeloom schreibt dafür eine Kopie, das Original bleibt unangetastet.",
+    "where": "Kopiere C:\\WINDOWS\\system32\\uxtheme.dll von deinem XP hierher.",
+    "pick": "uxtheme.dll wählen …",
+    "pickTitle": "uxtheme.dll von Windows XP wählen",
+    "saveTitle": "Kopie speichern",
+    "unknown": "Diese uxtheme.dll kennt Themeloom nicht",
+    "isOriginal": "Original",
+    "isPatched": "schon gepatcht",
+    "other": "Andere Datei",
+    "writePatched": "Gepatchte Kopie speichern …",
+    "writeOriginal": "Original-Kopie wiederherstellen …",
+    "done": "{{file}} gespeichert.",
+    "stepsTitle": "So kommt die Kopie auf XP",
+    "steps": [
+      "Sichere die originale uxtheme.dll.",
+      "Lege die gepatchte Datei zuerst nach C:\\WINDOWS\\system32\\dllcache\\uxtheme.dll. Sonst holt der Windows-Dateischutz das Original zurück.",
+      "Ersetze C:\\WINDOWS\\system32\\uxtheme.dll. Im laufenden System ist sie in Benutzung: Tausch beim Neustart (MoveFileEx mit AllowProtectedRenames=1 in HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager) oder per Wiederherstellungskonsole.",
+      "Starte neu und öffne deinen Style per Doppelklick."
+    ],
+    "note": "Unterstützt: uxtheme.dll 6.0.2900.5512 (XP SP3). Andere Versionen lehnt Themeloom ab, statt zu raten.",
+    "close": "Schließen"
   }
 }

@@ -245,6 +245,18 @@ file as corrupt.
 
 ## 8. Windows File Protection (WFP) and replacing an in-use DLL on XP
 
+**Observed on a real XP SP3 machine (2026-12-01):** the patched copy was put
+into `system32\dllcache` and `system32\uxtheme.dll` was scheduled with
+`MoveFileEx(MOVEFILE_DELAY_UNTIL_REBOOT | MOVEFILE_REPLACE_EXISTING)`. After
+the reboot the pending entry and the staged source file were gone, but
+`system32\uxtheme.dll` was untouched (still its 2008 creation time and the
+original md5), and the System log held no WFP event. With
+`HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\AllowProtectedRenames`
+set to DWORD 1 before the reboot, the same rename went through and both
+copies were patched. Session Manager evidently skips pending renames of
+WFP-protected files unless that value is set. ReactOS's smss also reads the
+value; no Microsoft documentation for it was found.
+
 This section documents the generally known XP-era mechanism; the exact
 restore-order wording and the full `SFCDisable` value table could not be
 confirmed against a currently reachable official Microsoft source during

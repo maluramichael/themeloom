@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import { inTauri } from "./lib/api";
 import { useThemeloom } from "./lib/useThemeloom";
 import TopBar from "./components/TopBar";
@@ -8,6 +8,7 @@ import Stage from "./components/Stage";
 import Inspector from "./components/Inspector";
 import RecolorDrawer from "./components/RecolorDrawer";
 import Toasts from "./components/Toasts";
+import XpDialog from "./components/XpDialog";
 
 export default function App() {
   const app = useThemeloom();
@@ -68,6 +69,9 @@ export default function App() {
     };
   }, [confirmDiscard, summary?.dirty]);
 
+  const { setXpOpen } = app;
+  const closeXp = useCallback(() => setXpOpen(false), [setXpOpen]);
+
   if (!summary) return <div className="h-full bg-bg" />;
 
   return (
@@ -85,6 +89,7 @@ export default function App() {
       ) : (
         <Welcome app={app} />
       )}
+      <XpDialog open={app.xpOpen} onClose={closeXp} app={app} />
       <Toasts toasts={app.toasts} onDismiss={app.dismissToast} />
     </div>
   );

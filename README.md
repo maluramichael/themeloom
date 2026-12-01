@@ -31,7 +31,9 @@ Not there yet: start menu preview, `shellstyle.dll`, `.theme` packages, logon sc
 
 ## Using the result on XP
 
-Saved styles are unsigned. Stock Windows XP only loads visual styles signed by Microsoft, so `uxtheme.dll` has to be patched before XP accepts them. Themeloom does not do that for you.
+Saved styles are unsigned. Stock Windows XP only loads visual styles signed by Microsoft, so `uxtheme.dll` has to be patched first. Themeloom does that on a copy: **Prepare XP** in the app (or `themeloom patch-uxtheme in.dll out.dll`) recognises the DLL, refuses anything it has not been verified against (currently 6.0.2900.5512, XP SP3) and writes a patched copy with a correct PE checksum. How the patch was derived: [docs/uxtheme-patch.md](docs/uxtheme-patch.md).
+
+Getting the copy onto XP: put it into `system32\dllcache` first, then replace `system32\uxtheme.dll` at boot. A delayed `MoveFileEx` only works on this protected file if `AllowProtectedRenames` (DWORD 1) is set under `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager`.
 
 ## Building
 
