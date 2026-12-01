@@ -1,0 +1,12 @@
+[package]
+name = "themeloom-core"
+description = "Model, import, export and recoloring of Windows XP visual styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+themeloom-pe = { path = "../themeloom-pe" }

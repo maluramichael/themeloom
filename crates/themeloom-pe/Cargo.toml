@@ -1,0 +1,11 @@
+[package]
+name = "themeloom-pe"
+description = "Read and write resource-only PE32 DLLs (Windows XP visual styles and friends)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
