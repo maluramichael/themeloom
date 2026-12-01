@@ -12,7 +12,7 @@ Eigene Windows-XP-Visual-Styles bauen, zuerst für den Retro-PC usagi (XP SP3, a
 |---|---|
 | Form | Schöne Desktop-App für Windows und macOS, beide gleichwertig unterstützt |
 | Bauweise | Tauri 2: Rust-Kern als eigene Bibliothek, Oberfläche als Web-UI, dazu eine CLI auf demselben Kern |
-| Umfang v1 | Visual Style (.msstyles), Startmenü und Explorer-Leiste (shellstyle.dll), Theme-Paket (.theme mit Wallpaper, Mauszeigern, Sounds, Icons, Bildschirmschoner), Anmeldebildschirm (logonui.exe) |
+| Umfang v1 | Visual Style (.msstyles, enthält auch Startmenü und Taskleiste), Explorer-Aufgabenleiste (shellstyle.dll), Theme-Paket (.theme mit Wallpaper, Mauszeigern, Sounds, Icons, Bildschirmschoner), Anmeldebildschirm (logonui.exe) |
 | Startpunkt | Alles kombiniert: vorhandene .msstyles importieren und jedes Teil bearbeiten, Farbton-Shift auf importierte Themes, Generator, der aus wenigen Parametern alle Grafiken prozedural erzeugt |
 | uxtheme-Signaturprüfung | Eigener Patch-Schritt statt fremdem Patcher: Byte-Patch der SP3-uxtheme.dll mit Sicherung und Rückweg, Windows File Protection und dllcache berücksichtigt; auf usagi als Op im xpserver (Repo xpctl) |
 | Name | Themeloom |

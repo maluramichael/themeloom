@@ -7,3 +7,4 @@ dist/
 .playwright-mcp/
 *.log
 /fixtures-private/
+app/src-tauri/gen/
