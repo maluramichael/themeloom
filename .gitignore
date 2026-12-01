@@ -6,3 +6,4 @@ dist/
 .playwright-cli/
 .playwright-mcp/
 *.log
+/fixtures-private/
