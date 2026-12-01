@@ -1,0 +1,149 @@
+{
+  "app": {
+    "name": "Themeloom",
+    "tagline": "Visual styles for Windows XP"
+  },
+  "welcome": {
+    "title": "Open a visual style",
+    "drop": "Drop a .msstyles file here",
+    "or": "or",
+    "open": "Choose file",
+    "recent": "Recent",
+    "hint": "Themeloom reads every XP style, including Microsoft's signed ones. Saving always writes a new, unsigned file.",
+    "noRecent": "Nothing opened yet."
+  },
+  "top": {
+    "scheme": "Color scheme",
+    "size": "Size",
+    "undo": "Undo",
+    "redo": "Redo",
+    "recolor": "Recolor",
+    "save": "Save as …",
+    "open": "Open …",
+    "close": "Close",
+    "unsaved": "Unsaved changes",
+    "signed": "Signed by Microsoft. Saving creates an unsigned copy.",
+    "language": "Language"
+  },
+  "stage": {
+    "desktop": "Desktop",
+    "controls": "Controls",
+    "bitmap": "Image",
+    "zoom": "Zoom",
+    "rendering": "Drawing …",
+    "clickHint": "Click an element to select its part.",
+    "previewBadge": "Preview, not applied yet",
+    "noBitmap": "Pick an image on the left."
+  },
+  "parts": {
+    "title": "Parts",
+    "bitmaps": "Images",
+    "search": "Search",
+    "empty": "Nothing found.",
+    "areas": {
+      "system": "System",
+      "window": "Window",
+      "taskbar": "Taskbar",
+      "start": "Start menu",
+      "explorer": "Explorer bar",
+      "buttons": "Buttons",
+      "inputs": "Inputs",
+      "scrollbars": "Scroll bars",
+      "tabs": "Tabs",
+      "progress": "Progress and sliders",
+      "bars": "Bars and menus",
+      "lists": "Lists",
+      "other": "Other"
+    }
+  },
+  "inspector": {
+    "title": "Inspector",
+    "theme": "Theme",
+    "themeName": "Style name",
+    "schemeName": "Color scheme name",
+    "systemColors": "System colors",
+    "inherited": "from {{from}}",
+    "override": "Override",
+    "allSizes": "For all sizes",
+    "addProp": "Add property",
+    "key": "Key",
+    "value": "Value",
+    "add": "Add",
+    "export": "Export",
+    "replace": "Replace",
+    "noSection": "This section does not exist in the style. Values you set here create it.",
+    "state": "State",
+    "allStates": "Base values",
+    "margins": [
+      "left",
+      "right",
+      "top",
+      "bottom"
+    ],
+    "missingImage": "Image missing from the style",
+    "frames": "{{count}} states",
+    "pickHint": "Pick a part on the left or click into the preview."
+  },
+  "recolor": {
+    "title": "Recolor",
+    "source": "Source color",
+    "target": "Target color",
+    "band": "Hue range",
+    "bandHint": "How far around the source color gets recolored. Green, red and grey stay as long as the range doesn't reach them.",
+    "saturation": "Saturation",
+    "lightness": "Lightness",
+    "allHues": "Rotate every hue",
+    "presets": "Presets",
+    "apply": "Apply",
+    "discard": "Discard",
+    "stats": "{{bitmaps}} images, {{values}} values changed",
+    "working": "Working …",
+    "presetNames": {
+      "violet": "Violet",
+      "emerald": "Emerald",
+      "ruby": "Ruby",
+      "amber": "Amber",
+      "teal": "Teal",
+      "graphite": "Graphite",
+      "midnight": "Midnight"
+    }
+  },
+  "save": {
+    "title": "Save visual style",
+    "done": "Saved: {{file}}",
+    "unsignedHint": "XP only loads unsigned styles with a patched uxtheme.dll."
+  },
+  "errors": {
+    "open": "Could not open",
+    "generic": "That didn't work",
+    "backend": "No connection to the Themeloom core. In the browser the dev server has to run."
+  },
+  "bitmap": {
+    "replaceTitle": "Replace image (PNG or BMP, same size)",
+    "exportTitle": "Export image",
+    "info": "{{w}} × {{h}} px, {{bpp}} bit",
+    "grid": "Pixel grid"
+  },
+  "scene": {
+    "activeWindow": "My Computer",
+    "inactiveWindow": "My Documents",
+    "start": "start",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "option": "Option",
+    "group": "Group",
+    "tabs": [
+      "General",
+      "Hardware",
+      "Advanced"
+    ],
+    "states": [
+      "Normal",
+      "Hover",
+      "Pressed",
+      "Disabled",
+      "Default"
+    ]
+  }
+}

@@ -1,0 +1,149 @@
+{
+  "app": {
+    "name": "Themeloom",
+    "tagline": "Visual Styles für Windows XP"
+  },
+  "welcome": {
+    "title": "Visual Style öffnen",
+    "drop": "Zieh eine .msstyles-Datei hierher",
+    "or": "oder",
+    "open": "Datei auswählen",
+    "recent": "Zuletzt geöffnet",
+    "hint": "Themeloom liest jeden XP-Style, auch die signierten von Microsoft. Gespeichert wird immer als neue, unsignierte Datei.",
+    "noRecent": "Noch nichts geöffnet."
+  },
+  "top": {
+    "scheme": "Farbschema",
+    "size": "Größe",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "recolor": "Umfärben",
+    "save": "Speichern unter …",
+    "open": "Öffnen …",
+    "close": "Schließen",
+    "unsaved": "Ungespeicherte Änderungen",
+    "signed": "Von Microsoft signiert. Beim Speichern entsteht eine unsignierte Kopie.",
+    "language": "Sprache"
+  },
+  "stage": {
+    "desktop": "Desktop",
+    "controls": "Steuerelemente",
+    "bitmap": "Bild",
+    "zoom": "Zoom",
+    "rendering": "Zeichne …",
+    "clickHint": "Klick auf ein Element wählt sein Teil aus.",
+    "previewBadge": "Vorschau, noch nicht übernommen",
+    "noBitmap": "Wähl links ein Bild aus."
+  },
+  "parts": {
+    "title": "Teile",
+    "bitmaps": "Bilder",
+    "search": "Suchen",
+    "empty": "Nichts gefunden.",
+    "areas": {
+      "system": "System",
+      "window": "Fenster",
+      "taskbar": "Taskleiste",
+      "start": "Startmenü",
+      "explorer": "Explorer-Leiste",
+      "buttons": "Knöpfe",
+      "inputs": "Eingaben",
+      "scrollbars": "Bildlaufleisten",
+      "tabs": "Registerkarten",
+      "progress": "Fortschritt und Regler",
+      "bars": "Leisten und Menüs",
+      "lists": "Listen",
+      "other": "Sonstiges"
+    }
+  },
+  "inspector": {
+    "title": "Inspektor",
+    "theme": "Theme",
+    "themeName": "Name des Styles",
+    "schemeName": "Name des Farbschemas",
+    "systemColors": "Systemfarben",
+    "inherited": "aus {{from}}",
+    "override": "Überschreiben",
+    "allSizes": "Für alle Größen",
+    "addProp": "Eigenschaft hinzufügen",
+    "key": "Schlüssel",
+    "value": "Wert",
+    "add": "Hinzufügen",
+    "export": "Exportieren",
+    "replace": "Ersetzen",
+    "noSection": "Diesen Abschnitt gibt es im Style nicht. Werte, die du hier setzt, legen ihn an.",
+    "state": "Zustand",
+    "allStates": "Grundwerte",
+    "margins": [
+      "links",
+      "rechts",
+      "oben",
+      "unten"
+    ],
+    "missingImage": "Bild fehlt im Style",
+    "frames": "{{count}} Zustände",
+    "pickHint": "Wähl links ein Teil oder klick in die Vorschau."
+  },
+  "recolor": {
+    "title": "Umfärben",
+    "source": "Ausgangsfarbe",
+    "target": "Zielfarbe",
+    "band": "Farbbereich",
+    "bandHint": "Wie weit um die Ausgangsfarbe herum umgefärbt wird. Grün, Rot und Grau bleiben, solange der Bereich sie nicht erfasst.",
+    "saturation": "Sättigung",
+    "lightness": "Helligkeit",
+    "allHues": "Alle Farbtöne drehen",
+    "presets": "Vorlagen",
+    "apply": "Übernehmen",
+    "discard": "Verwerfen",
+    "stats": "{{bitmaps}} Bilder, {{values}} Werte geändert",
+    "working": "Rechne …",
+    "presetNames": {
+      "violet": "Violett",
+      "emerald": "Smaragd",
+      "ruby": "Rubin",
+      "amber": "Bernstein",
+      "teal": "Petrol",
+      "graphite": "Graphit",
+      "midnight": "Mitternacht"
+    }
+  },
+  "save": {
+    "title": "Visual Style speichern",
+    "done": "Gespeichert: {{file}}",
+    "unsignedHint": "XP lädt unsignierte Styles nur mit gepatchter uxtheme.dll."
+  },
+  "errors": {
+    "open": "Öffnen fehlgeschlagen",
+    "generic": "Das hat nicht geklappt",
+    "backend": "Keine Verbindung zum Themeloom-Kern. Im Browser muss der Dev-Server laufen."
+  },
+  "bitmap": {
+    "replaceTitle": "Bild ersetzen (PNG oder BMP, gleiche Größe)",
+    "exportTitle": "Bild exportieren",
+    "info": "{{w}} × {{h}} px, {{bpp}} bit",
+    "grid": "Pixelraster"
+  },
+  "scene": {
+    "activeWindow": "Arbeitsplatz",
+    "inactiveWindow": "Eigene Dateien",
+    "start": "start",
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "apply": "Übernehmen",
+    "option": "Option",
+    "group": "Gruppe",
+    "tabs": [
+      "Allgemein",
+      "Hardware",
+      "Erweitert"
+    ],
+    "states": [
+      "Normal",
+      "Hover",
+      "Gedrückt",
+      "Deaktiviert",
+      "Standard"
+    ]
+  }
+}

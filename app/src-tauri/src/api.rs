@@ -470,14 +470,16 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
                     }
                 }
             }
-            let own = doc
+            let wanted = if a.state.is_empty() {
+                a.section.clone()
+            } else {
+                format!("{}({})", a.section, a.state)
+            };
+            let exists = doc
                 .sections()
-                .into_iter()
-                .find(|x| x.eq_ignore_ascii_case(&a.section))
-                .unwrap_or(a.section.clone());
-            Ok(
-                json!({ "section": own, "exists": doc.sections().iter().any(|x| x.eq_ignore_ascii_case(&a.section)), "chain": chain, "props": props }),
-            )
+                .iter()
+                .any(|x| x.eq_ignore_ascii_case(&wanted));
+            Ok(json!({ "section": wanted, "exists": exists, "chain": chain, "props": props }))
         }
         "set_value" => {
             let a: SetValueArg = arg(&args)?;

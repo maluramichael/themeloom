@@ -575,6 +575,9 @@ pub struct Renderer<'a> {
     pub canvas: Canvas,
     pub regions: Vec<Region>,
     pub texts: Vec<TextItem>,
+    /// Opaque areas drawn after the first `n` texts; those texts get clipped
+    /// so they don't shine through windows in front of them.
+    occluders: Vec<(usize, Rect)>,
 }
 
 impl<'a> Renderer<'a> {
@@ -584,6 +587,7 @@ impl<'a> Renderer<'a> {
             canvas: Canvas::new(width, height),
             regions: Vec::new(),
             texts: Vec::new(),
+            occluders: Vec::new(),
         }
     }
 
@@ -771,6 +775,7 @@ impl<'a> Renderer<'a> {
     /// A top-level window with caption, frame and caption buttons. Returns
     /// the client rectangle.
     pub fn window(&mut self, r: Rect, title: &str, active: bool) -> Rect {
+        self.occluders.push((self.texts.len(), r));
         let st = if active { "active" } else { "inactive" };
         let idx = if active { 1 } else { 2 };
         let cap_h = self.frame_h("Window.Caption", st, 30);
@@ -1318,10 +1323,32 @@ impl<'a> Renderer<'a> {
     }
 
     pub fn finish(self) -> Scene {
+        let mut texts = Vec::with_capacity(self.texts.len());
+        for (i, mut t) in self.texts.into_iter().enumerate() {
+            for &(n, o) in &self.occluders {
+                if i >= n || t.rect.is_empty() {
+                    continue;
+                }
+                let r = t.rect;
+                let overlaps_v = o.y < r.y + r.h && o.y + o.h > r.y;
+                if !overlaps_v || o.x >= r.x + r.w || o.x + o.w <= r.x {
+                    continue;
+                }
+                if o.x <= r.x {
+                    let end = (o.x + o.w).min(r.x + r.w);
+                    t.rect = Rect::new(end, r.y, r.x + r.w - end, r.h);
+                } else {
+                    t.rect = Rect::new(r.x, r.y, o.x - r.x, r.h);
+                }
+            }
+            if !t.rect.is_empty() {
+                texts.push(t);
+            }
+        }
         Scene {
             canvas: self.canvas,
             regions: self.regions,
-            texts: self.texts,
+            texts,
         }
     }
 }
@@ -1488,6 +1515,52 @@ mod tests {
             c.rgba[(4 * 9 + 4) * 4 + 3],
             0,
             "border only leaves the center empty"
+        );
+    }
+
+    #[test]
+    fn texts_behind_later_windows_are_clipped() {
+        let style = VisualStyle {
+            resources: crate::pe::ResourceSet::new(),
+            was_signed: false,
+        };
+        let ini = IniDoc::parse("");
+        let mut r = Renderer::new(&style, &ini, 400, 300);
+        r.text(
+            Rect::new(100, 10, 200, 20),
+            "back",
+            Font::tahoma(),
+            Rgb(0, 0, 0),
+            None,
+            Align::Left,
+        );
+        r.text(
+            Rect::new(10, 200, 50, 20),
+            "free",
+            Font::tahoma(),
+            Rgb(0, 0, 0),
+            None,
+            Align::Left,
+        );
+        r.occluders.push((r.texts.len(), Rect::new(0, 0, 150, 100)));
+        r.text(
+            Rect::new(20, 10, 100, 20),
+            "front",
+            Font::tahoma(),
+            Rgb(0, 0, 0),
+            None,
+            Align::Left,
+        );
+        let sc = r.finish();
+        let back = sc.texts.iter().find(|t| t.text == "back").unwrap();
+        assert_eq!((back.rect.x, back.rect.w), (150, 150));
+        assert_eq!(
+            sc.texts.iter().find(|t| t.text == "front").unwrap().rect.x,
+            20
+        );
+        assert_eq!(
+            sc.texts.iter().find(|t| t.text == "free").unwrap().rect.w,
+            50
         );
     }
 

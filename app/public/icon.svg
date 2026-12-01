@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26262e"/>
+      <stop offset="1" stop-color="#141418"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+  <rect x="64.5" y="64.5" width="895" height="895" rx="200" fill="none" stroke="#3a3a46" stroke-width="3"/>
+  <!-- vertical threads (blue), drawn first -->
+  <g fill="#3b82f6">
+    <rect x="292" y="196" width="104" height="632" rx="52"/>
+    <rect x="460" y="196" width="104" height="632" rx="52"/>
+    <rect x="628" y="196" width="104" height="632" rx="52"/>
+  </g>
+  <!-- horizontal threads (violet) -->
+  <g fill="#8b5cf6">
+    <rect x="196" y="292" width="632" height="104" rx="52"/>
+    <rect x="196" y="460" width="632" height="104" rx="52"/>
+    <rect x="196" y="628" width="632" height="104" rx="52"/>
+  </g>
+  <!-- weave: vertical crosses over at alternating points, with a dark gap -->
+  <g fill="#3b82f6" stroke="#18181d" stroke-width="14" paint-order="stroke">
+    <rect x="292" y="292" width="104" height="104"/>
+    <rect x="628" y="292" width="104" height="104"/>
+    <rect x="460" y="460" width="104" height="104"/>
+    <rect x="292" y="628" width="104" height="104"/>
+    <rect x="628" y="628" width="104" height="104"/>
+  </g>
+  <g fill="#3b82f6">
+    <rect x="292" y="292" width="104" height="104"/>
+    <rect x="628" y="292" width="104" height="104"/>
+    <rect x="460" y="460" width="104" height="104"/>
+    <rect x="292" y="628" width="104" height="104"/>
+    <rect x="628" y="628" width="104" height="104"/>
+  </g>
+</svg>

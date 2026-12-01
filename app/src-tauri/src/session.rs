@@ -110,7 +110,11 @@ impl Session {
     /// only what the user accepted gets saved.
     pub fn save_as(&mut self, path: PathBuf) -> Result<(), String> {
         let style = self.style.as_ref().ok_or("no style open")?;
-        let bytes = style.to_bytes();
+        let file_name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let bytes = stamped(style, &file_name).to_bytes();
         // Write next to the target first, so a failed write never leaves a
         // half-written theme behind.
         let tmp = path.with_extension("themeloom-tmp");
@@ -134,6 +138,40 @@ impl Session {
         self.dirty = true;
         self.revision += 1;
     }
+}
+
+/// Copy of the style whose VERSION resource describes this theme instead of
+/// the original (Microsoft's Luna strings otherwise end up in every export).
+pub fn stamped(style: &VisualStyle, file_name: &str) -> VisualStyle {
+    use themeloom_core::version::VersionInfo;
+    let mut out = style.clone();
+    let strings = style.strings();
+    let name = style
+        .display_name()
+        .unwrap_or_else(|| "Visual Style".into());
+    let doc = |id: u32| {
+        strings
+            .get(&id)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    // Documentation strings: 5002 company, 5003 author, 5004 copyright.
+    let company = doc(5002)
+        .or_else(|| doc(5003))
+        .unwrap_or_else(|| "Themeloom".into());
+    let mut info = match style.version_info() {
+        Some(Ok(v)) => v,
+        _ => VersionInfo::new([1, 0, 0, 0]),
+    };
+    info.set("CompanyName", &company);
+    info.set("FileDescription", &format!("{name} Visual Style"));
+    info.set("ProductName", &name);
+    info.set("InternalName", &name);
+    info.set("OriginalFilename", file_name);
+    info.set("LegalCopyright", &doc(5004).unwrap_or_default());
+    info.set("Comments", "Built with Themeloom");
+    out.set_version_info(&info);
+    out
 }
 
 #[cfg(test)]
@@ -227,6 +265,28 @@ mod tests {
         assert_eq!(marker(&s), Some(8));
         s.undo();
         assert_eq!(marker(&s), None);
+    }
+
+    #[test]
+    fn saved_files_carry_their_own_version_strings() {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../themeloom-fixtures/RoyalNoir.msstyles");
+        let Ok(data) = std::fs::read(&p) else { return };
+        let mut style = VisualStyle::from_bytes(&data).unwrap();
+        style.set_display_name("Royale Violet");
+        let out =
+            VisualStyle::from_bytes(&stamped(&style, "RoyaleViolet.msstyles").to_bytes()).unwrap();
+        let v = out.version_info().unwrap().unwrap();
+        assert_eq!(v.get("ProductName").as_deref(), Some("Royale Violet"));
+        assert_eq!(
+            v.get("OriginalFilename").as_deref(),
+            Some("RoyaleViolet.msstyles")
+        );
+        assert_ne!(v.get("CompanyName").as_deref(), Some("Microsoft"));
+        assert!(!v
+            .get("FileDescription")
+            .unwrap_or_default()
+            .contains("luna"));
     }
 
     #[test]
