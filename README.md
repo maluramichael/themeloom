@@ -7,6 +7,8 @@ Themeloom is a desktop app for building your own Windows XP visual styles. It ru
 
 You can open an existing visual style and edit every part of it, shift its colors, or generate a new one from a handful of parameters. A live preview shows windows, the taskbar and the start menu while you work. The same core is available as a command line tool.
 
+![Recoloring Royale to violet with a live preview](docs/screenshots/02-recolor.png)
+
 ## Status
 
 Early, but the editor works for `.msstyles` files:
@@ -16,6 +18,14 @@ Early, but the editor works for `.msstyles` files:
 - Inspector for every section: colors, margins, images, flags, with inherited values shown.
 - Recolor the whole style with a hue wheel and presets, previewed live before you apply it.
 - Replace or export single bitmaps, undo/redo, save as a new file.
+
+| Inspector | Common controls | Bitmaps |
+|---|---|---|
+| ![Inspector with the close button selected](docs/screenshots/01-editor.png) | ![Buttons, checkboxes, scrollbars and tabs in every state](docs/screenshots/03-controls.png) | ![Start button bitmap at pixel level](docs/screenshots/04-bitmap.png) |
+
+The violet result running on a real Windows XP SP3 machine:
+
+![Explorer window and taskbar on Windows XP with the recolored style](docs/screenshots/06-xp-violet.png)
 
 Not there yet: start menu preview, `shellstyle.dll`, `.theme` packages, logon screen, generator.
 
