@@ -73,6 +73,29 @@ enum Cmd {
         #[arg(long)]
         restore: bool,
     },
+    /// Build a style from a base: optional recolor, then replacement bitmaps
+    /// from a folder (RESOURCE_NAME.png, same size as the original) and INI
+    /// values from a file, applied to every size of one color scheme
+    Compose {
+        base: PathBuf,
+        output: PathBuf,
+        /// Color scheme to change
+        #[arg(long, default_value = "NormalColor")]
+        scheme: String,
+        /// Recolor the scheme to this hue first (0-360)
+        #[arg(long)]
+        hue: Option<f32>,
+        /// Folder with replacement bitmaps
+        #[arg(long)]
+        bitmaps: Option<PathBuf>,
+        /// INI file whose [Section] key = value pairs are set in the scheme
+        #[arg(long)]
+        ini: Option<PathBuf>,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        scheme_name: Option<String>,
+    },
     /// Render a preview scene as PNG (text is listed, not drawn)
     Preview {
         file: PathBuf,
@@ -94,6 +117,106 @@ enum Cmd {
 fn load(path: &Path) -> Result<VisualStyle, String> {
     let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     VisualStyle::from_bytes(&data).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Replaces bitmaps with RESOURCE_NAME.png files. Sizes must match; 24-bit
+/// parts stay 24-bit and must not use alpha (they use a color key).
+fn import_bitmaps(s: &mut VisualStyle, dir: &Path) -> Result<usize, String> {
+    let mut entries: Vec<_> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")))
+        .collect();
+    entries.sort();
+    let mut errors = Vec::new();
+    let mut n = 0;
+    for p in entries {
+        let name = p.file_stem().unwrap().to_string_lossy().to_uppercase();
+        let old = match s.bitmap(&name) {
+            Ok(d) => d,
+            Err(_) => {
+                errors.push(format!("{name}: no such bitmap in the style"));
+                continue;
+            }
+        };
+        let bytes = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+        let mut new = decode_png(&bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+        if (old.width, old.height) != (new.width, new.height) {
+            errors.push(format!(
+                "{name}: image is {}x{}, the part needs {}x{}",
+                new.width, new.height, old.width, old.height
+            ));
+            continue;
+        }
+        if old.bpp == 1 {
+            errors.push(format!("{name}: 1-bit masks (sizing templates) are not replaced"));
+            continue;
+        }
+        // Only 32-bit parts have alpha; the rest use a transparent key color.
+        if old.bpp != 32 && new.rgba.chunks_exact(4).any(|c| c[3] != 255) {
+            errors.push(format!(
+                "{name}: {}-bit part, paint the transparent key color instead of using alpha",
+                old.bpp
+            ));
+            continue;
+        }
+        new.bpp = if old.bpp == 32 { 32 } else { 24 };
+        new.palette.clear();
+        new.indices.clear();
+        s.set_bitmap(&name, &new);
+        n += 1;
+    }
+    if errors.is_empty() {
+        Ok(n)
+    } else {
+        Err(errors.join("\n"))
+    }
+}
+
+/// Sets every key of an INI file in all size variants of one color scheme.
+fn apply_ini(s: &mut VisualStyle, scheme: &str, file: &Path) -> Result<usize, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let patch = themeloom_core::ini::IniDoc::parse(&text);
+    let resources: Vec<String> = s
+        .variants()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter(|v| v.color.eq_ignore_ascii_case(scheme))
+        .map(|v| v.resource)
+        .collect();
+    if resources.is_empty() {
+        return Err(format!("no color scheme {scheme}"));
+    }
+    let mut n = 0;
+    for r in &resources {
+        let mut doc = s.ini(r).ok_or_else(|| format!("missing {r}"))?;
+        for e in patch.entries() {
+            doc.set(&e.section, &e.key, &e.value);
+            n += 1;
+        }
+        s.set_ini(r, &doc);
+    }
+    Ok(n / resources.len())
+}
+
+fn decode_png(bytes: &[u8]) -> Result<Dib, String> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("image too large")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let mut dib = Dib::new_rgba(info.width, info.height);
+    let px = &buf[..info.buffer_size()];
+    match info.color_type {
+        png::ColorType::Rgba => dib.rgba.copy_from_slice(px),
+        png::ColorType::Rgb => {
+            for (i, c) in px.chunks_exact(3).enumerate() {
+                dib.rgba[i * 4..i * 4 + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
+            }
+        }
+        _ => return Err("use an RGB or RGBA PNG".into()),
+    }
+    Ok(dib)
 }
 
 /// The style as written to disk: VERSION strings describe this theme.
@@ -220,6 +343,61 @@ fn run(cli: Cli) -> Result<(), String> {
                 output.display()
             );
         }
+        Cmd::Compose {
+            base,
+            output,
+            scheme,
+            hue,
+            bitmaps,
+            ini,
+            name,
+            scheme_name,
+        } => {
+            let mut s = load(&base)?;
+            if let Some(h) = hue {
+                let src = s
+                    .scheme_hue(&scheme)
+                    .map_err(|e| e.to_string())?
+                    .ok_or(format!("scheme {scheme} has no dominant hue"))?;
+                let adjust = Adjust {
+                    hue_shift: hue_delta(src, h),
+                    focus_hue: Some(src),
+                    ..Default::default()
+                };
+                let rep = s
+                    .recolor_scheme(&scheme, &adjust)
+                    .map_err(|e| e.to_string())?;
+                println!(
+                    "recolored: {} bitmaps, {} INI values",
+                    rep.bitmaps_changed, rep.ini_values_changed
+                );
+            }
+            if let Some(dir) = bitmaps {
+                let n = import_bitmaps(&mut s, &dir)?;
+                println!("{n} bitmaps replaced");
+            }
+            if let Some(file) = ini {
+                let n = apply_ini(&mut s, &scheme, &file)?;
+                println!("{n} INI values set");
+            }
+            if let Some(n) = name {
+                s.set_display_name(&n);
+            }
+            if let Some(n) = scheme_name {
+                s.set_color_display_name(&scheme, &n)
+                    .map_err(|e| e.to_string())?;
+            }
+            let missing = s.missing_images().map_err(|e| e.to_string())?;
+            if !missing.is_empty() {
+                return Err(format!(
+                    "INI refers to missing images: {}",
+                    missing.join(", ")
+                ));
+            }
+            let bytes = stamp(&s, &output).to_bytes();
+            std::fs::write(&output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+            println!("{}: {} bytes, unsigned", output.display(), bytes.len());
+        }
         Cmd::Repack {
             input,
             output,
@@ -270,15 +448,25 @@ fn run(cli: Cli) -> Result<(), String> {
             std::fs::create_dir_all(dir.join("bitmaps")).map_err(|e| e.to_string())?;
             std::fs::create_dir_all(dir.join("ini")).map_err(|e| e.to_string())?;
             let mut n = 0;
+            let mut manifest = Vec::new();
             for name in s.bitmap_names() {
                 match s.bitmap(&name) {
                     Ok(d) => {
                         write_png(&dir.join("bitmaps").join(format!("{name}.png")), &d)?;
+                        manifest.push(format!(
+                            "  \"{name}\": {{\"width\": {}, \"height\": {}, \"bpp\": {}}}",
+                            d.width, d.height, d.bpp
+                        ));
                         n += 1;
                     }
                     Err(e) => eprintln!("skipped {name}: {e}"),
                 }
             }
+            std::fs::write(
+                dir.join("bitmaps.json"),
+                format!("{{\n{}\n}}\n", manifest.join(",\n")),
+            )
+            .map_err(|e| e.to_string())?;
             let mut inis = vec!["THEMES_INI".to_string()];
             inis.extend(s.file_res_names());
             for r in inis {

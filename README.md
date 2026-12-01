@@ -27,7 +27,20 @@ The violet result running on a real Windows XP SP3 machine:
 
 ![Explorer window and taskbar on Windows XP with the recolored style](docs/screenshots/06-xp-violet.png)
 
-Not there yet: start menu preview, `shellstyle.dll`, `.theme` packages, logon screen, generator.
+Not there yet: start menu preview, `shellstyle.dll`, `.theme` packages, logon screen.
+
+## Building a theme from scratch
+
+`compose` takes a base style, optionally shifts its hue, then swaps in your own bitmaps (PNG files named after the resource, at the original size) and sets INI values in every size of a color scheme. [themes/neonloom](themes/neonloom) is a full example: a Python script draws new window chrome, round caption buttons, a slanted start button, taskbar, tray and a dark start menu on top of Royale.
+
+```sh
+themeloom extract Royale.msstyles /tmp/royale
+uv run --with 'pillow>=13' themes/neonloom/generate.py /tmp/royale /tmp/neon
+themeloom compose Royale.msstyles Neonloom.msstyles --scheme NormalColor --hue 285 \
+    --bitmaps /tmp/neon --ini themes/neonloom/neonloom.ini --name Neonloom --scheme-name Neon
+```
+
+![Neonloom: dark neon window frames with round caption buttons and a slanted start button](docs/screenshots/07-neonloom.png)
 
 ## Using the result on XP
 
