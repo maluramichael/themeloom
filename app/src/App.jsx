@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { inTauri } from "./lib/api";
 import { useThemeloom } from "./lib/useThemeloom";
 import TopBar from "./components/TopBar";
 import Welcome from "./components/Welcome";
@@ -41,6 +42,31 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [app, summary]);
+
+  // Closing the window with unsaved changes asks first.
+  const { confirmDiscard } = app;
+  useEffect(() => {
+    if (!inTauri) {
+      const onBefore = (e) => {
+        if (summary?.dirty) e.preventDefault();
+      };
+      window.addEventListener("beforeunload", onBefore);
+      return () => window.removeEventListener("beforeunload", onBefore);
+    }
+    let unlisten = null;
+    let gone = false;
+    import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow()
+        .onCloseRequested(async (e) => {
+          if (!(await confirmDiscard())) e.preventDefault();
+        })
+        .then((u) => (gone ? u() : (unlisten = u))),
+    );
+    return () => {
+      gone = true;
+      unlisten?.();
+    };
+  }, [confirmDiscard, summary?.dirty]);
 
   if (!summary) return <div className="h-full bg-bg" />;
 

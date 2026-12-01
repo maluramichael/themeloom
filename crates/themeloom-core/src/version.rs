@@ -489,6 +489,45 @@ fn u32_at(d: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]])
 }
 
+/// Copy of the style whose VERSION resource describes this theme instead of
+/// the original (Microsoft's Luna strings otherwise end up in every export).
+pub fn stamped(style: &VisualStyle, file_name: &str) -> VisualStyle {
+    let mut out = style.clone();
+    let strings = style.strings();
+    let name = style
+        .display_name()
+        .unwrap_or_else(|| "Visual Style".into());
+    let doc = |id: u32| {
+        strings
+            .get(&id)
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+    };
+    // Documentation strings: 5002 company, 5003 author, 5004 copyright.
+    // A modified file must not claim to come from Microsoft.
+    let not_ms = |s: &String| !s.to_ascii_lowercase().contains("microsoft");
+    let company = doc(5002)
+        .filter(not_ms)
+        .or_else(|| doc(5003).filter(not_ms))
+        .unwrap_or_else(|| "Themeloom".into());
+    let mut info = match style.version_info() {
+        Some(Ok(v)) => v,
+        _ => VersionInfo::new([1, 0, 0, 0]),
+    };
+    info.set("CompanyName", &company);
+    info.set("FileDescription", &format!("{name} Visual Style"));
+    info.set("ProductName", &name);
+    info.set("InternalName", &name);
+    info.set("OriginalFilename", file_name);
+    info.set(
+        "LegalCopyright",
+        &doc(5004).filter(not_ms).unwrap_or_default(),
+    );
+    info.set("Comments", "Built with Themeloom");
+    out.set_version_info(&info);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

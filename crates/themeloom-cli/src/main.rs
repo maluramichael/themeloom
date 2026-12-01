@@ -56,6 +56,15 @@ enum Cmd {
     },
     /// Write every bitmap as PNG and every INI as UTF-8 text into a folder
     Extract { file: PathBuf, dir: PathBuf },
+    /// Rewrite a style unchanged (except VERSION strings and signature):
+    /// checks that XP accepts files written by Themeloom
+    Repack {
+        input: PathBuf,
+        output: PathBuf,
+        /// New display name of the style
+        #[arg(long)]
+        name: Option<String>,
+    },
     /// Render a preview scene as PNG (text is listed, not drawn)
     Preview {
         file: PathBuf,
@@ -77,6 +86,15 @@ enum Cmd {
 fn load(path: &Path) -> Result<VisualStyle, String> {
     let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     VisualStyle::from_bytes(&data).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The style as written to disk: VERSION strings describe this theme.
+fn stamp(s: &VisualStyle, output: &Path) -> VisualStyle {
+    let name = output
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    themeloom_core::version::stamped(s, &name)
 }
 
 fn write_png(path: &Path, dib: &Dib) -> Result<(), String> {
@@ -158,7 +176,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 s.set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            std::fs::write(&output, s.to_bytes())
+            std::fs::write(&output, stamp(&s, &output).to_bytes())
                 .map_err(|e| format!("{}: {e}", output.display()))?;
             println!(
                 "{}: shifted hue by {:.0} degrees, {} bitmaps recolored ({} copied), {} INI values changed",
@@ -168,6 +186,19 @@ fn run(cli: Cli) -> Result<(), String> {
                 rep.bitmaps_copied,
                 rep.ini_values_changed
             );
+        }
+        Cmd::Repack {
+            input,
+            output,
+            name,
+        } => {
+            let mut s = load(&input)?;
+            if let Some(n) = name {
+                s.set_display_name(&n);
+            }
+            let bytes = stamp(&s, &output).to_bytes();
+            std::fs::write(&output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+            println!("{}: {} bytes, unsigned", output.display(), bytes.len());
         }
         Cmd::Preview {
             file,

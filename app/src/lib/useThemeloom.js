@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "./api";
-import { baseName, pickImage, pickImageSave, pickSave, pickStyle, recentFiles, rememberFile } from "./files";
+import { baseName, confirmDialog, pickImage, pickImageSave, pickSave, pickStyle, recentFiles, rememberFile } from "./files";
 
 let toastId = 0;
 
@@ -70,9 +70,22 @@ export function useThemeloom() {
     if (!summary.sizes.some((s) => s.id === size)) setSize(summary.sizes[0]?.id || "");
   }, [summary, scheme, size]);
 
+  /** True if there is nothing to lose or the user agreed to discard it. */
+  const confirmDiscard = useCallback(async () => {
+    const s = summaryRef.current;
+    if (!s?.open || !s.dirty) return true;
+    return confirmDialog(
+      t("confirm.discardTitle"),
+      t("confirm.discardBody", { name: s.name || s.fileName }),
+      t("confirm.discardOk"),
+      t("confirm.discardCancel"),
+    );
+  }, [t]);
+
   const openPath = useCallback(
     async (path) => {
       if (!path) return;
+      if (!(await confirmDiscard())) return;
       setBusy(true);
       const s = await run("open", { path }, t("errors.open"));
       setBusy(false);
@@ -84,7 +97,7 @@ export function useThemeloom() {
         setScene("desktop");
       }
     },
-    [run, t],
+    [confirmDiscard, run, t],
   );
 
   const openDialog = useCallback(async () => {
@@ -93,11 +106,12 @@ export function useThemeloom() {
   }, [openPath, t]);
 
   const close = useCallback(async () => {
+    if (!(await confirmDiscard())) return;
     await run("close");
     setSelection(null);
     setBitmap(null);
     setRecolorOpen(false);
-  }, [run]);
+  }, [confirmDiscard, run]);
 
   const undo = useCallback(() => run("undo"), [run]);
   const redo = useCallback(() => run("redo"), [run]);
@@ -194,6 +208,7 @@ export function useThemeloom() {
     fail,
     recent,
     busy,
+    confirmDiscard,
     run,
     openPath,
     openDialog,

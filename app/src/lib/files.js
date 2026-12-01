@@ -71,3 +71,10 @@ export function rememberFile(path) {
 export function baseName(path) {
   return path.split(/[\\/]/).pop();
 }
+
+/** Yes/no question; native dialog in Tauri. */
+export async function confirmDialog(title, body, okLabel, cancelLabel) {
+  if (!inTauri) return window.confirm(`${title}\n\n${body}`);
+  const { ask } = await dialog();
+  return ask(body, { title, kind: "warning", okLabel, cancelLabel });
+}

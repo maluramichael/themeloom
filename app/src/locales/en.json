@@ -145,5 +145,11 @@
       "Disabled",
       "Default"
     ]
+  },
+  "confirm": {
+    "discardTitle": "Unsaved changes",
+    "discardBody": "“{{name}}” has changes that are not saved yet. Discard them?",
+    "discardOk": "Discard",
+    "discardCancel": "Cancel"
   }
 }

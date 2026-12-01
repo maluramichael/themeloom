@@ -145,5 +145,11 @@
       "Deaktiviert",
       "Standard"
     ]
+  },
+  "confirm": {
+    "discardTitle": "Ungespeicherte Änderungen",
+    "discardBody": "„{{name}}“ hat Änderungen, die noch nicht gespeichert sind. Verwerfen?",
+    "discardOk": "Verwerfen",
+    "discardCancel": "Abbrechen"
   }
 }
