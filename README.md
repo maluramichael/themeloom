@@ -40,6 +40,8 @@ themeloom compose Royale.msstyles Neonloom.msstyles --scheme NormalColor --hue 2
     --bitmaps /tmp/neon --ini themes/neonloom/neonloom.ini --name Neonloom --scheme-name Neon
 ```
 
+Neonloom is also ready to download, with screenshots from a real XP machine: [themes/neonloom](themes/neonloom).
+
 ![Neonloom: dark neon window frames with round caption buttons and a slanted start button](docs/screenshots/07-neonloom.png)
 
 ## Using the result on XP
