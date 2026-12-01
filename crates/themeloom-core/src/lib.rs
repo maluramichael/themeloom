@@ -5,6 +5,7 @@ pub mod color;
 pub mod dib;
 pub mod ini;
 pub mod msstyles;
+pub mod render;
 
 pub use color::{Adjust, Hsl, Rgb};
 pub use dib::Dib;

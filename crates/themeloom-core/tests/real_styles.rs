@@ -146,3 +146,83 @@ fn royale_recolor_to_violet() {
         assert_eq!(back.bitmap(&n).unwrap(), dib, "{n} changed");
     }
 }
+
+#[test]
+fn royale_and_luna_render_scenes() {
+    use themeloom_core::render::{render_scene, Labels, SceneKind};
+    for name in ["RoyalNoir.msstyles", "luna.msstyles"] {
+        let Some(data) = fixture(name) else {
+            eprintln!("skip: fixture {name} missing");
+            continue;
+        };
+        let style = VisualStyle::from_bytes(&data).unwrap();
+        for kind in [SceneKind::Desktop, SceneKind::Controls] {
+            let sc = render_scene(
+                &style,
+                "NormalColor",
+                "NormalSize",
+                kind,
+                800,
+                600,
+                &Labels::default(),
+            )
+            .unwrap();
+            let covered = sc.canvas.rgba.chunks_exact(4).filter(|p| p[3] > 0).count();
+            assert_eq!(
+                covered,
+                800 * 600,
+                "{name} {kind:?}: background covers the canvas"
+            );
+            for want in [
+                "Window.Caption",
+                "Window.CloseButton",
+                "Start::Button",
+                "Button.PushButton",
+            ] {
+                if kind == SceneKind::Controls && want.starts_with("W")
+                    || kind == SceneKind::Controls && want.starts_with("S")
+                {
+                    continue;
+                }
+                assert!(
+                    sc.regions.iter().any(|r| r.section == want),
+                    "{name} {kind:?}: region {want}"
+                );
+            }
+        }
+        // The close button is drawn from the theme's own bitmap: its average
+        // color is reddish in both Luna and Royale.
+        let sc = render_scene(
+            &style,
+            "NormalColor",
+            "NormalSize",
+            SceneKind::Desktop,
+            800,
+            600,
+            &Labels::default(),
+        )
+        .unwrap();
+        let close = sc
+            .regions
+            .iter()
+            .rev()
+            .find(|r| r.section == "Window.CloseButton")
+            .unwrap()
+            .rect;
+        let (mut r, mut b, mut n) = (0u64, 0u64, 0u64);
+        for y in close.y..close.y + close.h {
+            for x in close.x..close.x + close.w {
+                let i = ((y as u32 * 800 + x as u32) * 4) as usize;
+                r += sc.canvas.rgba[i] as u64;
+                b += sc.canvas.rgba[i + 2] as u64;
+                n += 1;
+            }
+        }
+        assert!(
+            r / n > b / n,
+            "{name}: close button should be red, got r={} b={}",
+            r / n,
+            b / n
+        );
+    }
+}

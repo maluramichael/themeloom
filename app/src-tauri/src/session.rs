@@ -47,7 +47,10 @@ impl Session {
 
     /// Applies an edit to the committed state as one undo step. A failing
     /// edit leaves everything unchanged.
-    pub fn edit(&mut self, f: impl FnOnce(&mut VisualStyle) -> Result<(), String>) -> Result<(), String> {
+    pub fn edit(
+        &mut self,
+        f: impl FnOnce(&mut VisualStyle) -> Result<(), String>,
+    ) -> Result<(), String> {
         let cur = self.style.as_ref().ok_or("no style open")?;
         let mut next = cur.clone();
         f(&mut next)?;

@@ -56,6 +56,22 @@ enum Cmd {
     },
     /// Write every bitmap as PNG and every INI as UTF-8 text into a folder
     Extract { file: PathBuf, dir: PathBuf },
+    /// Render a preview scene as PNG (text is listed, not drawn)
+    Preview {
+        file: PathBuf,
+        output: PathBuf,
+        #[arg(long, default_value = "NormalColor")]
+        scheme: String,
+        #[arg(long, default_value = "NormalSize")]
+        size: String,
+        /// desktop or controls
+        #[arg(long, default_value = "desktop")]
+        scene: String,
+        #[arg(long, default_value_t = 1024)]
+        width: u32,
+        #[arg(long, default_value_t = 700)]
+        height: u32,
+    },
 }
 
 fn load(path: &Path) -> Result<VisualStyle, String> {
@@ -152,6 +168,38 @@ fn run(cli: Cli) -> Result<(), String> {
                 rep.bitmaps_copied,
                 rep.ini_values_changed
             );
+        }
+        Cmd::Preview {
+            file,
+            output,
+            scheme,
+            size,
+            scene,
+            width,
+            height,
+        } => {
+            use themeloom_core::render::{render_scene, Labels, SceneKind};
+            let s = load(&file)?;
+            let kind = match scene.as_str() {
+                "desktop" => SceneKind::Desktop,
+                "controls" => SceneKind::Controls,
+                other => return Err(format!("unknown scene {other}, use desktop or controls")),
+            };
+            let sc = render_scene(&s, &scheme, &size, kind, width, height, &Labels::default())?;
+            let mut d = Dib::new_rgba(sc.canvas.width, sc.canvas.height);
+            d.rgba = sc.canvas.rgba;
+            write_png(&output, &d)?;
+            println!(
+                "{} regions, {} text items",
+                sc.regions.len(),
+                sc.texts.len()
+            );
+            for t in &sc.texts {
+                println!(
+                    "  text {:?} at {},{} {}x{} ({} {}pt)",
+                    t.text, t.rect.x, t.rect.y, t.rect.w, t.rect.h, t.font.family, t.font.size
+                );
+            }
         }
         Cmd::Extract { file, dir } => {
             let s = load(&file)?;

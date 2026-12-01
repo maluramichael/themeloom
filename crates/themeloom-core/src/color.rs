@@ -191,20 +191,37 @@ fn smoothstep(t: f32) -> f32 {
 /// Circular mean of hues, weighted by saturation, over colors that are
 /// chromatic enough. Returns `None` for a grey-only set.
 pub fn dominant_hue<I: IntoIterator<Item = Rgb>>(colors: I) -> Option<f32> {
-    let (mut x, mut y, mut w) = (0.0f64, 0.0f64, 0.0f64);
-    for c in colors {
-        let hsl = c.to_hsl();
-        if c.chroma() < 0.15 || hsl.l < 0.08 || hsl.l > 0.95 {
-            continue;
-        }
-        let weight = hsl.s as f64;
-        let rad = (hsl.h as f64).to_radians();
-        x += rad.cos() * weight;
-        y += rad.sin() * weight;
-        w += weight;
-    }
-    if w == 0.0 {
+    // Mode, not mean: a few strong accents (green start button, red close
+    // button) must not drag the scheme's main hue. Find the densest 10° bin
+    // (smoothed over its neighbours), then average the hues within ±25° of it.
+    let samples: Vec<(f32, f32)> = colors
+        .into_iter()
+        .filter_map(|c| {
+            let hsl = c.to_hsl();
+            (c.chroma() >= 0.15 && hsl.l >= 0.08 && hsl.l <= 0.95).then_some((hsl.h, hsl.s))
+        })
+        .collect();
+    if samples.is_empty() {
         return None;
+    }
+    let mut bins = [0.0f32; 36];
+    for &(h, w) in &samples {
+        bins[(h / 10.0) as usize % 36] += w;
+    }
+    let peak = (0..36)
+        .max_by(|&a, &b| {
+            let s = |i: usize| bins[(i + 35) % 36] + 2.0 * bins[i] + bins[(i + 1) % 36];
+            s(a).total_cmp(&s(b))
+        })
+        .unwrap();
+    let center = peak as f32 * 10.0 + 5.0;
+    let (mut x, mut y) = (0.0f64, 0.0f64);
+    for &(h, w) in &samples {
+        if hue_delta(center, h).abs() <= 25.0 {
+            let rad = (h as f64).to_radians();
+            x += rad.cos() * w as f64;
+            y += rad.sin() * w as f64;
+        }
     }
     Some((y.atan2(x).to_degrees() as f32).rem_euclid(360.0))
 }
