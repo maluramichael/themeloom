@@ -36,8 +36,8 @@ export default function App() {
       } else if (e.key === "Escape" && !typing) {
         if (app.recolorOpen) app.setRecolorOpen(false);
         else app.select(null);
-      } else if (!mod && !typing && summary?.open && /^[123]$/.test(e.key)) {
-        app.setScene(["desktop", "controls", "bitmap"][Number(e.key) - 1]);
+      } else if (!mod && !typing && summary?.open && /^[1-4]$/.test(e.key)) {
+        app.setScene(["desktop", "controls", "startmenu", "bitmap"][Number(e.key) - 1]);
       }
     };
     window.addEventListener("keydown", onKey);

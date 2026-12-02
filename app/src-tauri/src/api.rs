@@ -233,6 +233,13 @@ struct LabelsArg {
     group: Option<String>,
     tabs: Option<[String; 3]>,
     states: Option<[String; 5]>,
+    user: Option<String>,
+    all_programs: Option<String>,
+    log_off: Option<String>,
+    turn_off: Option<String>,
+    programs: Option<Vec<String>>,
+    places: Option<Vec<String>>,
+    all_programs_menu: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -272,7 +279,14 @@ fn labels(a: LabelsArg) -> Labels {
         option,
         group,
         tabs,
-        states
+        states,
+        user,
+        all_programs,
+        log_off,
+        turn_off,
+        programs,
+        places,
+        all_programs_menu
     );
     l.clock = {
         // Local wall-clock time is not available without extra crates; a
@@ -410,6 +424,7 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             let style = s.view().ok_or("no style open")?;
             let kind = match a.scene.as_str() {
                 "controls" => SceneKind::Controls,
+                "startmenu" => SceneKind::StartMenu,
                 _ => SceneKind::Desktop,
             };
             let sc = render_scene(

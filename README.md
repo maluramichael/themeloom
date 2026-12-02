@@ -14,7 +14,7 @@ You can open an existing visual style and edit every part of it, shift its color
 Early, but the editor works for `.msstyles` files:
 
 - Open any XP visual style, including the signed ones from Microsoft.
-- Live preview of windows, taskbar and common controls, drawn from the style's own bitmaps. Click a part to select it.
+- Live preview of windows, taskbar, the open start menu and common controls, drawn from the style's own bitmaps. Click a part to select it.
 - Inspector for every section: colors, margins, images, flags, with inherited values shown.
 - Recolor the whole style with a hue wheel and presets, previewed live before you apply it.
 - Replace or export single bitmaps, undo/redo, save as a new file.
@@ -27,7 +27,7 @@ The violet result running on a real Windows XP SP3 machine:
 
 ![Explorer window and taskbar on Windows XP with the recolored style](docs/screenshots/06-xp-violet.png)
 
-Not there yet: start menu preview, `shellstyle.dll`, `.theme` packages, logon screen.
+Not there yet: Explorer task pane (`shellstyle.dll`), `.theme` packages, logon screen.
 
 ## Building a theme from scratch
 

@@ -28,6 +28,7 @@
   "stage": {
     "desktop": "Desktop",
     "controls": "Controls",
+    "startmenu": "Start menu",
     "bitmap": "Image",
     "zoom": "Zoom",
     "rendering": "Drawing …",
@@ -144,6 +145,42 @@
       "Pressed",
       "Disabled",
       "Default"
+    ],
+    "user": "User",
+    "allPrograms": "All Programs",
+    "logOff": "Log Off",
+    "turnOff": "Turn Off Computer",
+    "programs": [
+      "Internet",
+      "E-mail",
+      "",
+      "Windows Media Player",
+      "Paint",
+      "Notepad",
+      "Calculator"
+    ],
+    "places": [
+      "My Documents",
+      "My Pictures",
+      "My Music",
+      "My Computer",
+      "",
+      "Control Panel",
+      "Printers and Faxes",
+      "",
+      "Help and Support",
+      "Search",
+      "Run …"
+    ],
+    "allProgramsMenu": [
+      "Accessories",
+      "Startup",
+      "Games",
+      "",
+      "Internet Explorer",
+      "Outlook Express",
+      "Windows Media Player",
+      "Remote Assistance"
     ]
   },
   "confirm": {

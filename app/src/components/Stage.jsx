@@ -78,8 +78,10 @@ function SceneView({ app, kind, zoom }) {
 
   const size = useMemo(() => {
     if (kind === "controls") return { w: 560, h: 680 };
-    const w = Math.max(480, Math.floor((box.w - 48) / zoom));
-    const h = Math.max(360, Math.floor((box.h - 48) / zoom));
+    // The open start menu and its "All Programs" menu need about 600x500.
+    const min = kind === "startmenu" ? { w: 640, h: 540 } : { w: 480, h: 360 };
+    const w = Math.max(min.w, Math.floor((box.w - 48) / zoom));
+    const h = Math.max(min.h, Math.floor((box.h - 48) / zoom));
     return { w: Math.min(w, 1600), h: Math.min(h, 1000) };
   }, [box, kind, zoom]);
 
@@ -235,6 +237,7 @@ export default function Stage({ app }) {
   const scenes = [
     ["desktop", t("stage.desktop")],
     ["controls", t("stage.controls")],
+    ["startmenu", t("stage.startmenu")],
     ["bitmap", t("stage.bitmap")],
   ];
   return (

@@ -28,6 +28,7 @@
   "stage": {
     "desktop": "Desktop",
     "controls": "Steuerelemente",
+    "startmenu": "Startmenü",
     "bitmap": "Bild",
     "zoom": "Zoom",
     "rendering": "Zeichne …",
@@ -144,6 +145,42 @@
       "Gedrückt",
       "Deaktiviert",
       "Standard"
+    ],
+    "user": "Benutzer",
+    "allPrograms": "Alle Programme",
+    "logOff": "Abmelden",
+    "turnOff": "Ausschalten",
+    "programs": [
+      "Internet",
+      "E-Mail",
+      "",
+      "Windows Media Player",
+      "Paint",
+      "Editor",
+      "Rechner"
+    ],
+    "places": [
+      "Eigene Dateien",
+      "Eigene Bilder",
+      "Eigene Musik",
+      "Arbeitsplatz",
+      "",
+      "Systemsteuerung",
+      "Drucker und Faxgeräte",
+      "",
+      "Hilfe und Support",
+      "Suchen",
+      "Ausführen …"
+    ],
+    "allProgramsMenu": [
+      "Zubehör",
+      "Autostart",
+      "Spiele",
+      "",
+      "Internet Explorer",
+      "Outlook Express",
+      "Windows Media Player",
+      "Remoteunterstützung"
     ]
   },
   "confirm": {

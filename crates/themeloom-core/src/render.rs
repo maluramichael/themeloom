@@ -133,6 +133,7 @@ pub struct Scene {
 pub enum SceneKind {
     Desktop,
     Controls,
+    StartMenu,
 }
 
 /// Labels used in scenes, so the frontend can localize them.
@@ -149,6 +150,22 @@ pub struct Labels {
     pub group: String,
     pub tabs: [String; 3],
     pub states: [String; 5],
+    pub user: String,
+    pub all_programs: String,
+    pub log_off: String,
+    pub turn_off: String,
+    /// Start menu program list. Items before the first empty entry are the
+    /// pinned ones (bold), an empty entry draws a separator.
+    pub programs: Vec<String>,
+    /// Places column, same rules as `programs`.
+    pub places: Vec<String>,
+    /// The open "All Programs" menu; empty entries are separators, the first
+    /// item after the first separator is drawn hot.
+    pub all_programs_menu: Vec<String>,
+}
+
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|s| s.to_string()).collect()
 }
 
 impl Default for Labels {
@@ -171,6 +188,42 @@ impl Default for Labels {
                 "Deaktiviert".into(),
                 "Standard".into(),
             ],
+            user: "Benutzer".into(),
+            all_programs: "Alle Programme".into(),
+            log_off: "Abmelden".into(),
+            turn_off: "Ausschalten".into(),
+            programs: strings(&[
+                "Internet",
+                "E-Mail",
+                "",
+                "Windows Media Player",
+                "Paint",
+                "Editor",
+                "Rechner",
+            ]),
+            places: strings(&[
+                "Eigene Dateien",
+                "Eigene Bilder",
+                "Eigene Musik",
+                "Arbeitsplatz",
+                "",
+                "Systemsteuerung",
+                "Drucker und Faxgeräte",
+                "",
+                "Hilfe und Support",
+                "Suchen",
+                "Ausführen …",
+            ]),
+            all_programs_menu: strings(&[
+                "Zubehör",
+                "Autostart",
+                "Spiele",
+                "",
+                "Internet Explorer",
+                "Outlook Express",
+                "Windows Media Player",
+                "Remoteunterstützung",
+            ]),
         }
     }
 }
@@ -208,6 +261,15 @@ impl Canvas {
         for y in r.y..r.y + r.h {
             for x in r.x..r.x + r.w {
                 self.blend(x, y, [c.0, c.1, c.2, 255]);
+            }
+        }
+    }
+
+    /// Fills with a translucent color (`alpha` 0..=255).
+    fn fill_alpha(&mut self, r: Rect, c: Rgb, alpha: u8) {
+        for y in r.y..r.y + r.h {
+            for x in r.x..r.x + r.w {
+                self.blend(x, y, [c.0, c.1, c.2, alpha]);
             }
         }
     }
@@ -291,6 +353,13 @@ struct PartProps {
     border: Option<Rgb>,
     border_size: i32,
     content: [i32; 4],
+}
+
+/// `1, 2, 3, 4` or `1 2 3 4` (both occur in Microsoft's own INI files).
+fn parse_ints(v: &str) -> Vec<i32> {
+    v.split(|c: char| c == ',' || c.is_whitespace())
+        .filter_map(|p| p.trim().parse().ok())
+        .collect()
 }
 
 /// INI lookup with XP's inheritance: `app::class.part(state)` →
@@ -391,8 +460,15 @@ impl<'a> Theme<'a> {
     }
 
     fn ints(&self, section: &str, state: &str, key: &str) -> Option<Vec<i32>> {
-        self.get(section, state, key)
-            .map(|v| v.split(',').filter_map(|p| p.trim().parse().ok()).collect())
+        self.get(section, state, key).map(parse_ints)
+    }
+
+    /// Integer list from the section itself, without inheritance.
+    fn own_ints(&self, section: &str, key: &str) -> Option<Vec<i32>> {
+        self.sections
+            .get(&section.to_ascii_lowercase())
+            .and_then(|m| m.get(&key.to_ascii_lowercase()))
+            .map(|v| parse_ints(v))
     }
 
     fn margins(&self, section: &str, state: &str, key: &str) -> [i32; 4] {
@@ -896,7 +972,8 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    pub fn taskbar(&mut self, labels: &Labels, active_title: &str, other_title: &str) {
+    /// Taskbar with start button, task buttons (`(title, active)`) and tray.
+    pub fn taskbar(&mut self, labels: &Labels, tasks: &[(&str, bool)], start_pressed: bool) {
         let (w, h) = (self.canvas.width as i32, self.canvas.height as i32);
         let tb_h = self.frame_h("TaskBar.BackgroundBottom", "", 30);
         let top = h - tb_h;
@@ -913,7 +990,11 @@ impl<'a> Renderer<'a> {
             .frame_size("Start::Button", "")
             .unwrap_or((100, tb_h));
         let start = Rect::new(0, top, sw, tb_h);
-        self.part("Start::Button", "normal", 1, start);
+        if start_pressed {
+            self.part("Start::Button", "pressed", 3, start);
+        } else {
+            self.part("Start::Button", "normal", 1, start);
+        }
         let cm = self.theme.margins("Start::Button", "", "ContentMargins");
         let font = self.font("Start::Button", "", "MenuFont");
         let color = self
@@ -962,7 +1043,12 @@ impl<'a> Renderer<'a> {
         let by = top + (tb_h - bh) / 2;
         let mut x = start.x + start.w + 8;
         let bw = 160.min((tray.x - x - 8) / 2).max(40);
-        for (title, index, state) in [(active_title, 5, "checked"), (other_title, 1, "normal")] {
+        for &(title, active) in tasks {
+            let (index, state) = if active {
+                (5, "checked")
+            } else {
+                (1, "normal")
+            };
             let r = Rect::new(x, by, bw, bh);
             self.part("TaskBand::Toolbar.Button", state, index, r);
             let color = self
@@ -979,7 +1065,8 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    pub fn desktop(&mut self, labels: &Labels) {
+    /// Desktop background in the scheme's colors.
+    fn wallpaper(&mut self) {
         let (w, h) = (self.canvas.width as i32, self.canvas.height as i32);
         let bg = self.theme.sys_color("Background", Rgb(0, 78, 152));
         let top = self
@@ -996,6 +1083,11 @@ impl<'a> Renderer<'a> {
             section: "SysMetrics".into(),
             state: String::new(),
         });
+    }
+
+    pub fn desktop(&mut self, labels: &Labels) {
+        let (w, h) = (self.canvas.width as i32, self.canvas.height as i32);
+        self.wallpaper();
 
         let inactive = Rect::new(w * 40 / 100, h * 20 / 100, w * 52 / 100, h * 52 / 100);
         let c = self.window(inactive, &labels.inactive_window, false);
@@ -1010,8 +1102,11 @@ impl<'a> Renderer<'a> {
 
         self.taskbar(
             labels,
-            &labels.active_window.clone(),
-            &labels.inactive_window.clone(),
+            &[
+                (&labels.active_window, true),
+                (&labels.inactive_window, false),
+            ],
+            false,
         );
     }
 
@@ -1322,6 +1417,316 @@ impl<'a> Renderer<'a> {
         }
     }
 
+    /// Size of a start panel pane from its own `DefaultPaneSize`
+    /// (`left, top, right, bottom`), not inherited from the class.
+    fn pane_size(&self, section: &str, fallback: (i32, i32)) -> (i32, i32) {
+        match self.theme.own_ints(section, "DefaultPaneSize") {
+            Some(v) if v.len() == 4 && v[2] > v[0] && v[3] > v[1] => (v[2] - v[0], v[3] - v[1]),
+            _ => fallback,
+        }
+    }
+
+    /// Neutral stand-in for a program icon: icons come from the system, not
+    /// from the visual style.
+    fn icon_slot(&mut self, r: Rect, tint: Rgb) {
+        for y in 0..r.h {
+            let inset = match y.min(r.h - 1 - y) {
+                0 => 2,
+                1 => 1,
+                _ => 0,
+            };
+            self.canvas.fill_alpha(
+                Rect::new(r.x + inset, r.y + y, r.w - 2 * inset, 1),
+                tint,
+                56,
+            );
+        }
+    }
+
+    /// One cell of a strip image drawn at true size, centered in `dst`.
+    /// Used for images that hold several icons side by side in one frame,
+    /// like `StartPanel.LogoffButtons`.
+    fn image_cell(&mut self, section: &str, state: &str, cell: i32, dst: Rect) {
+        self.regions.push(Region {
+            rect: dst,
+            section: section.to_string(),
+            state: state.to_string(),
+        });
+        let p = self.theme.props(section, state);
+        let Some(path) = p.image.clone() else { return };
+        let Some(dib) = self.theme.image(&path) else {
+            return;
+        };
+        let dib = dib.clone();
+        let (fw, fh) = frame_dims(&dib, p.count, p.horizontal);
+        let cells = (fw / fh.max(1)).max(1);
+        let cw = fw / cells;
+        let frame = Frame {
+            dib: &dib,
+            sx: 0,
+            sy: 0,
+            w: fw,
+            h: fh,
+            key: (p.transparent && dib.bpp != 32).then_some(p.key),
+            use_alpha: dib.bpp == 32,
+        };
+        let x = dst.x + (dst.w - cw) / 2;
+        let y = dst.y + (dst.h - fh) / 2;
+        blit(
+            &mut self.canvas,
+            &frame,
+            Rect::new(cell.clamp(0, cells - 1) * cw, 0, cw, fh),
+            Rect::new(x, y, cw, fh),
+            false,
+        );
+    }
+
+    /// Items of a start panel column. Items before the first empty entry are
+    /// drawn bold with `big` (item height, icon size), the rest with `small`.
+    /// Empty entries draw the `sep` part.
+    fn start_list(
+        &mut self,
+        section: &str,
+        sep: &str,
+        r: Rect,
+        items: &[String],
+        big: (i32, i32),
+        small: (i32, i32),
+    ) {
+        let cm = self.theme.margins(section, "", "ContentMargins");
+        let inner = r.inset(cm[0], cm[1], cm[2], cm[3]);
+        let color = self
+            .theme
+            .color(section, "", "TextColor")
+            .unwrap_or(Rgb(0, 0, 0));
+        let font = self.font(section, "", "MenuFont");
+        let sep_h = self.frame_h(sep, "", 2) + 6;
+        let mut y = inner.y;
+        let mut first_group = true;
+        for item in items {
+            if item.is_empty() {
+                if y + sep_h > inner.y + inner.h {
+                    break;
+                }
+                self.part(sep, "", 1, Rect::new(inner.x, y, inner.w, sep_h));
+                y += sep_h;
+                first_group = false;
+                continue;
+            }
+            let (ih, icon) = if first_group { big } else { small };
+            if y + ih > inner.y + inner.h {
+                break;
+            }
+            let slot = Rect::new(inner.x + 4, y + (ih - icon) / 2, icon, icon);
+            self.icon_slot(slot, color);
+            let tx = slot.x + icon + 6;
+            let f = Font {
+                bold: first_group || font.bold,
+                ..font.clone()
+            };
+            self.text(
+                Rect::new(tx, y, inner.x + inner.w - tx, ih),
+                item,
+                f,
+                color,
+                None,
+                Align::Left,
+            );
+            y += ih;
+        }
+    }
+
+    /// The open start menu (XP's two-column start panel) with the "All
+    /// Programs" menu unfolded, over the desktop and taskbar.
+    pub fn start_menu(&mut self, labels: &Labels) {
+        let (w, h) = (self.canvas.width as i32, self.canvas.height as i32);
+        self.wallpaper();
+        if w >= 640 {
+            let r = Rect::new(w * 45 / 100, h * 8 / 100, w * 50 / 100, h * 55 / 100);
+            self.window(r, &labels.inactive_window, false);
+        }
+        self.taskbar(labels, &[(&labels.inactive_window, false)], true);
+        let bottom = h - self.frame_h("TaskBar.BackgroundBottom", "", 30);
+
+        let (uw, uh) = self.pane_size("StartPanel.UserPane", (380, 64));
+        let (lw, ph) = self.pane_size("StartPanel.ProgList", (190, 306));
+        let (_, mh) = self.pane_size("StartPanel.MorePrograms", (lw, 30));
+        let (pw, plh) = self.pane_size("StartPanel.PlacesList", (190, 336));
+        let (_, lh) = self.pane_size("StartPanel.Logoff", (380, 40));
+        let total_w = (lw + pw).max(uw);
+        let pw = total_w - lw;
+        let middle_h = (ph + mh).max(plh);
+        let total_h = uh + middle_h + lh;
+        let panel = Rect::new(0, bottom - total_h, total_w, total_h);
+        self.occluders.push((self.texts.len(), panel));
+        self.part("StartPanel", "", 1, panel);
+
+        // User pane: picture tile and name.
+        let user = Rect::new(panel.x, panel.y, total_w, uh);
+        self.part("StartPanel.UserPane", "", 1, user);
+        let (fw, fh) = self
+            .theme
+            .frame_size("StartPanel.UserPicture", "")
+            .unwrap_or((54, 54));
+        let pic = Rect::new(user.x + 6, user.y + (uh - fh) / 2, fw, fh);
+        self.part("StartPanel.UserPicture", "", 1, pic);
+        let name_x = pic.x + pic.w + 8;
+        let color = self
+            .theme
+            .color("StartPanel.UserPane", "", "TextColor")
+            .unwrap_or(Rgb(255, 255, 255));
+        let font = self.font("StartPanel.UserPane", "", "MenuFont");
+        let shadow = self.shadow("StartPanel.UserPane", "");
+        self.text(
+            Rect::new(name_x, user.y, user.x + user.w - name_x - 8, uh),
+            &labels.user,
+            font,
+            color,
+            shadow,
+            Align::Left,
+        );
+
+        // Left column: programs, then "All Programs" at the bottom.
+        let mid_y = panel.y + uh;
+        let prog = Rect::new(panel.x, mid_y, lw, middle_h - mh);
+        self.part("StartPanel.ProgList", "", 1, prog);
+        self.start_list(
+            "StartPanel.ProgList",
+            "StartPanel.ProgListSeparator",
+            prog,
+            &labels.programs,
+            (36, 32),
+            (36, 32),
+        );
+        let more = Rect::new(panel.x, prog.y + prog.h, lw, mh);
+        self.part("StartPanel.MorePrograms", "", 1, more);
+        let cm = self
+            .theme
+            .margins("StartPanel.MorePrograms", "", "ContentMargins");
+        let item = more.inset(cm[0], cm[1], cm[2], cm[3]);
+        // The menu is open, so the item is highlighted.
+        let hot = self
+            .theme
+            .color("StartPanel.MorePrograms", "", "HotTracking")
+            .unwrap_or_else(|| self.theme.sys_color("MenuHilight", Rgb(49, 106, 197)));
+        self.canvas.fill(item, hot);
+        let (aw, _) = self
+            .theme
+            .frame_size("StartPanel.MoreProgramsArrow", "hot")
+            .unwrap_or((16, 16));
+        let arrow = Rect::new(item.x + item.w - aw - 4, item.y, aw, item.h);
+        self.part("StartPanel.MoreProgramsArrow", "hot", 1, arrow);
+        let font = self.font("StartPanel.MorePrograms", "", "MenuFont");
+        let color = self.theme.sys_color("HilightText", Rgb(255, 255, 255));
+        self.text(
+            Rect::new(item.x, item.y, (arrow.x - item.x - 6).max(0), item.h),
+            &labels.all_programs,
+            font,
+            color,
+            None,
+            Align::Right,
+        );
+
+        // Right column: places.
+        let places = Rect::new(panel.x + lw, mid_y, pw, middle_h);
+        self.part("StartPanel.PlacesList", "", 1, places);
+        self.start_list(
+            "StartPanel.PlacesList",
+            "StartPanel.PlacesListSeparator",
+            places,
+            &labels.places,
+            (30, 24),
+            (24, 16),
+        );
+
+        // Log off / turn off.
+        let logoff = Rect::new(panel.x, mid_y + middle_h, total_w, lh);
+        self.part("StartPanel.Logoff", "", 1, logoff);
+        let cm = self
+            .theme
+            .margins("StartPanel.Logoff", "", "ContentMargins");
+        let inner = logoff.inset(cm[0], cm[1], cm[2], cm[3]);
+        let color = self
+            .theme
+            .color("StartPanel.Logoff", "", "TextColor")
+            .unwrap_or(Rgb(255, 255, 255));
+        let font = self.font("StartPanel.Logoff", "", "MenuFont");
+        // The strip holds undock, log off and turn off, in that order.
+        let btn_w = 24 + 6 + 110;
+        let mut x = inner.x + inner.w - 8 - 2 * btn_w - 6;
+        for (label, cell) in [(&labels.log_off, 1), (&labels.turn_off, 2)] {
+            let icon = Rect::new(x, inner.y + (inner.h - 24) / 2, 24, 24);
+            self.image_cell("StartPanel.LogoffButtons", "", cell, icon);
+            self.text(
+                Rect::new(x + 30, inner.y, btn_w - 30, inner.h),
+                label,
+                font.clone(),
+                color,
+                None,
+                Align::Left,
+            );
+            x += btn_w + 6;
+        }
+
+        // The unfolded "All Programs" menu.
+        let sep_h = self.frame_h("StartMenu::MenuBand.Seperator", "", 9);
+        let item_h = 22;
+        let menu_h = labels
+            .all_programs_menu
+            .iter()
+            .map(|i| if i.is_empty() { sep_h } else { item_h })
+            .sum::<i32>()
+            + 4;
+        let menu_w = 200;
+        let menu = Rect::new(
+            panel.x + lw,
+            (more.y + more.h - menu_h).max(0),
+            menu_w,
+            menu_h,
+        );
+        self.occluders.push((self.texts.len(), menu));
+        self.part("StartMenu::Toolbar", "", 1, menu);
+        let font = self.font("StartMenu::Toolbar", "", "MenuFont");
+        let mut y = menu.y + 2;
+        let mut seen_sep = false;
+        let mut hot_done = false;
+        for label in &labels.all_programs_menu {
+            if label.is_empty() {
+                self.part(
+                    "StartMenu::MenuBand.Seperator",
+                    "",
+                    1,
+                    Rect::new(menu.x, y, menu.w, sep_h),
+                );
+                y += sep_h;
+                seen_sep = true;
+                continue;
+            }
+            let r = Rect::new(menu.x, y, menu.w, item_h);
+            let is_hot = seen_sep && !hot_done;
+            let state = if is_hot { "hot" } else { "normal" };
+            if is_hot {
+                self.part("StartMenu::Toolbar.Button", "hot", 2, r);
+                hot_done = true;
+            }
+            let color = self
+                .theme
+                .color("StartMenu::Toolbar", state, "TextColor")
+                .unwrap_or(Rgb(0, 0, 0));
+            let slot = Rect::new(r.x + 8, r.y + (item_h - 16) / 2, 16, 16);
+            self.icon_slot(slot, color);
+            self.text(
+                Rect::new(slot.x + 22, r.y, r.w - 38, item_h),
+                label,
+                font.clone(),
+                color,
+                None,
+                Align::Left,
+            );
+            y += item_h;
+        }
+    }
+
     pub fn finish(self) -> Scene {
         let mut texts = Vec::with_capacity(self.texts.len());
         for (i, mut t) in self.texts.into_iter().enumerate() {
@@ -1377,6 +1782,7 @@ pub fn render_scene(
     match kind {
         SceneKind::Desktop => r.desktop(labels),
         SceneKind::Controls => r.controls(labels),
+        SceneKind::StartMenu => r.start_menu(labels),
     }
     Ok(r.finish())
 }
@@ -1562,6 +1968,53 @@ mod tests {
             sc.texts.iter().find(|t| t.text == "free").unwrap().rect.w,
             50
         );
+    }
+
+    #[test]
+    fn start_panel_follows_default_pane_sizes() {
+        let style = VisualStyle {
+            resources: crate::pe::ResourceSet::new(),
+            was_signed: false,
+        };
+        // Space-separated margins and per-pane sizes as in Luna's INI. The
+        // class size (300x400) must not leak into MorePrograms, which has
+        // none of its own and falls back to 30 px.
+        let ini = IniDoc::parse(
+            "[StartPanel]\nDefaultPaneSize = 0, 0, 300, 400\n\
+             [StartPanel.UserPane]\nDefaultPaneSize = 0, 0, 300, 50\n\
+             [StartPanel.ProgList]\nDefaultPaneSize = 0, 0, 160, 200\nContentMargins = 6 4 9 5\n\
+             [StartPanel.MorePrograms]\nFont = Tahoma, 8, Bold\n\
+             [StartPanel.PlacesList]\nDefaultPaneSize = 0, 0, 140, 250\n\
+             [StartPanel.Logoff]\nDefaultPaneSize = 0, 0, 300, 40\n",
+        );
+        let mut r = Renderer::new(&style, &ini, 640, 480);
+        r.start_menu(&Labels::default());
+        let sc = r.finish();
+        let rect = |name: &str| {
+            sc.regions
+                .iter()
+                .find(|g| g.section == name)
+                .unwrap_or_else(|| panic!("no region {name}"))
+                .rect
+        };
+        // Taskbar falls back to 30 px, so the panel ends at 450.
+        let panel = rect("StartPanel");
+        assert_eq!(panel, Rect::new(0, 450 - 340, 300, 340));
+        assert_eq!(rect("StartPanel.UserPane"), Rect::new(0, 110, 300, 50));
+        // Places is taller than programs + "All Programs": it sets the height.
+        assert_eq!(rect("StartPanel.ProgList"), Rect::new(0, 160, 160, 220));
+        assert_eq!(rect("StartPanel.MorePrograms"), Rect::new(0, 380, 160, 30));
+        assert_eq!(rect("StartPanel.PlacesList"), Rect::new(160, 160, 140, 250));
+        assert_eq!(rect("StartPanel.Logoff"), Rect::new(0, 410, 300, 40));
+        // ContentMargins "6 4 9 5": first program text starts at top + 9.
+        let first = sc.texts.iter().find(|t| t.text == "Internet").unwrap();
+        assert_eq!(first.rect.y, 160 + 9);
+        assert!(first.font.bold);
+        // The open start button uses its pressed frame.
+        assert!(sc
+            .regions
+            .iter()
+            .any(|g| g.section == "Start::Button" && g.state == "pressed"));
     }
 
     #[test]

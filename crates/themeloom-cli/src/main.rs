@@ -104,7 +104,7 @@ enum Cmd {
         scheme: String,
         #[arg(long, default_value = "NormalSize")]
         size: String,
-        /// desktop or controls
+        /// desktop, controls or startmenu
         #[arg(long, default_value = "desktop")]
         scene: String,
         #[arg(long, default_value_t = 1024)]
@@ -425,7 +425,12 @@ fn run(cli: Cli) -> Result<(), String> {
             let kind = match scene.as_str() {
                 "desktop" => SceneKind::Desktop,
                 "controls" => SceneKind::Controls,
-                other => return Err(format!("unknown scene {other}, use desktop or controls")),
+                "startmenu" => SceneKind::StartMenu,
+                other => {
+                    return Err(format!(
+                        "unknown scene {other}, use desktop, controls or startmenu"
+                    ))
+                }
             };
             let sc = render_scene(&s, &scheme, &size, kind, width, height, &Labels::default())?;
             let mut d = Dib::new_rgba(sc.canvas.width, sc.canvas.height);
