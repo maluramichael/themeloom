@@ -2,6 +2,7 @@
 
 [![Support me on Ko-fi](https://malura.de/assets/badge/kofi.svg)](https://malura.de/go/kofi?ref=themeloom)
 [![Check out my page](https://malura.de/assets/badge/malura.svg)](https://malura.de/go/site?ref=themeloom)
+[![Join the Discord](https://malura.de/assets/badge/discord.svg)](https://malura.de/go/discord?ref=themeloom)
 
 Themeloom is a desktop app for building your own Windows XP visual styles. It runs on macOS and Windows and produces everything a complete XP theme needs: the `.msstyles` file, the start menu and Explorer bar (`shellstyle.dll`), the `.theme` package with wallpaper, cursors and sounds, and the logon screen.
 
@@ -71,6 +72,8 @@ cargo run --release -p themeloom-cli -- preview Out.msstyles preview.png
 ```
 
 For working on the UI in a regular browser, `npm run devserver` starts the backend over HTTP on port 5175 and `npm run dev` serves the frontend.
+
+Bugs, questions, ideas: come to the [Discord](https://malura.de/go/discord?ref=themeloom).
 
 ## License
 
