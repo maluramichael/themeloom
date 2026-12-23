@@ -75,6 +75,12 @@ For working on the UI in a regular browser, `npm run devserver` starts the backe
 
 Bugs, questions, ideas: come to the [Discord](https://malura.de/go/discord?ref=themeloom).
 
+## Built with Themeloom
+
+- [msstyles-studio](https://github.com/ycrrongos/msstyles-studio) by ycrrongos: a visual editor for Windows 10 and 11 themes. Its PE resource reader is ported from `themeloom-pe`.
+
+Built something with this? Open an issue and I will add it.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
