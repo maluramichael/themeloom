@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use themeloom_core::color::{hue_delta, Adjust};
-use themeloom_core::{Dib, VisualStyle};
+use themeloom_core::{Dib, ShellReport, ShellStyle, VisualStyle};
 use themeloom_project::{decode_png, encode_png, Project};
 
 #[derive(Parser)]
@@ -13,7 +13,9 @@ use themeloom_project::{decode_png, encode_png, Project};
     name = "themeloom",
     version,
     about = "Build and edit Windows XP visual styles",
-    after_help = "Every command that reads a style also takes a project folder made by `unpack`."
+    after_help = "Every command that reads a style also takes a project folder made by `unpack`.\n\
+        The Explorer bar of a color scheme is read from and written to\n\
+        Shell/<Scheme>/shellstyle.dll next to the style file."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -108,7 +110,8 @@ enum Cmd {
         #[arg(long)]
         scheme_name: Option<String>,
     },
-    /// Render a preview scene as PNG (text is listed, not drawn)
+    /// Render a preview scene as PNG (text is listed, not drawn). The scene
+    /// `explorerbar` also takes a shellstyle.dll
     Preview {
         file: PathBuf,
         output: PathBuf,
@@ -116,7 +119,7 @@ enum Cmd {
         scheme: String,
         #[arg(long, default_value = "NormalSize")]
         size: String,
-        /// desktop, controls or startmenu
+        /// desktop, controls, startmenu or explorerbar
         #[arg(long, default_value = "desktop")]
         scene: String,
         #[arg(long, default_value_t = 1024)]
@@ -126,21 +129,15 @@ enum Cmd {
     },
 }
 
-fn load(path: &Path) -> Result<VisualStyle, String> {
-    if path.is_dir() {
-        return Ok(Project::load(path).map_err(|e| e.to_string())?.style);
-    }
-    let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    VisualStyle::from_bytes(&data).map_err(|e| format!("{}: {e}", path.display()))
+fn load(path: &Path) -> Result<Project, String> {
+    Project::open(path).map_err(|e| e.to_string())
 }
 
-/// Writes a style file, or saves into an existing project folder. Returns a
-/// line that says what was written.
-fn store(s: &VisualStyle, output: &Path) -> Result<String, String> {
+/// Writes a style file and its Explorer bars, or saves into an existing
+/// project folder. Returns lines that say what was written.
+fn store(p: &Project, output: &Path) -> Result<String, String> {
     if Project::exists(output) {
-        let rep = Project::new(s.clone())
-            .save(output)
-            .map_err(|e| e.to_string())?;
+        let rep = p.save(output).map_err(|e| e.to_string())?;
         return Ok(format!(
             "{}: {} files written, {} removed, {} unchanged",
             output.display(),
@@ -149,13 +146,43 @@ fn store(s: &VisualStyle, output: &Path) -> Result<String, String> {
             rep.unchanged
         ));
     }
-    let bytes = stamp(s, output).to_bytes();
-    std::fs::write(output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
-    Ok(format!(
-        "{}: {} bytes, unsigned",
-        output.display(),
-        bytes.len()
-    ))
+    let rep = p.export(output).map_err(|e| e.to_string())?;
+    let mut text = format!("{}: {} bytes, unsigned", output.display(), rep.bytes);
+    for file in &rep.shellstyles {
+        text += &format!("\n{}: Explorer bar", file.display());
+    }
+    if let Some(other) = &rep.shell_taken_by {
+        text += &format!(
+            "\nExplorer bar not written: the Shell folder there belongs to {}. \
+             Give the output a folder of its own",
+            other.display()
+        );
+    }
+    Ok(text)
+}
+
+/// The Explorer bar of a color scheme, or a `shellstyle.dll` itself.
+fn load_shell(path: &Path, scheme: &str) -> Result<ShellStyle, String> {
+    if path
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("dll"))
+    {
+        let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        return ShellStyle::from_bytes(&data).map_err(|e| format!("{}: {e}", path.display()));
+    }
+    load(path)?
+        .shell_of(scheme)
+        .cloned()
+        .ok_or_else(|| format!("no Explorer bar (shellstyle.dll) for color scheme {scheme}"))
+}
+
+fn print_shell(rep: Option<ShellReport>) {
+    if let Some(r) = rep {
+        println!(
+            "Explorer bar: {} bitmaps recolored, {} UIFILE values and {} strings changed",
+            r.bitmaps_changed, r.ui_values_changed, r.strings_changed
+        );
+    }
 }
 
 /// A style whose INI names an image it does not have fails to load on XP.
@@ -252,15 +279,6 @@ fn apply_ini(s: &mut VisualStyle, scheme: &str, file: &Path) -> Result<usize, St
     Ok(n / resources.len())
 }
 
-/// The style as written to disk: VERSION strings describe this theme.
-fn stamp(s: &VisualStyle, output: &Path) -> VisualStyle {
-    let name = output
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    themeloom_core::version::stamped(s, &name)
-}
-
 /// Always RGBA, so scripts can read every extracted bitmap the same way.
 fn write_png(path: &Path, dib: &Dib) -> Result<(), String> {
     let mut rgba = Dib::new_rgba(dib.width, dib.height);
@@ -272,7 +290,8 @@ fn write_png(path: &Path, dib: &Dib) -> Result<(), String> {
 fn run(cli: Cli) -> Result<(), String> {
     match cli.cmd {
         Cmd::Info { file } => {
-            let s = load(&file)?;
+            let p = load(&file)?;
+            let s = &p.style;
             println!("Name:      {}", s.display_name().unwrap_or_default());
             println!(
                 "Signed:    {}",
@@ -292,6 +311,10 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             println!("Sizes:     {}", s.size_names().join(", "));
             println!("Bitmaps:   {}", s.bitmap_names().len());
+            if !p.shell.is_empty() {
+                let schemes: Vec<&str> = p.shell.keys().map(String::as_str).collect();
+                println!("Explorer:  {}", schemes.join(", "));
+            }
             let missing = s.missing_images().map_err(|e| e.to_string())?;
             if !missing.is_empty() {
                 println!("Missing:   {}", missing.join(", "));
@@ -310,8 +333,8 @@ fn run(cli: Cli) -> Result<(), String> {
             name,
             scheme_name,
         } => {
-            let mut s = load(&input)?;
-            let source = s.scheme_hue(&scheme).map_err(|e| e.to_string())?;
+            let mut p = load(&input)?;
+            let source = p.style.scheme_hue(&scheme).map_err(|e| e.to_string())?;
             let hue_shift = match (hue, shift, source) {
                 (Some(target), _, Some(src)) => hue_delta(src, target),
                 (Some(_), _, None) => {
@@ -329,17 +352,16 @@ fn run(cli: Cli) -> Result<(), String> {
                 focus_width: band,
                 ..Default::default()
             };
-            let rep = s
-                .recolor_scheme(&scheme, &adjust)
-                .map_err(|e| e.to_string())?;
+            let (rep, shell) = p.recolor_scheme(&scheme, &adjust)?;
             if let Some(n) = name {
-                s.set_display_name(&n);
+                p.style.set_display_name(&n);
             }
             if let Some(n) = scheme_name {
-                s.set_color_display_name(&scheme, &n)
+                p.style
+                    .set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            println!("{}", store(&s, &output)?);
+            println!("{}", store(&p, &output)?);
             println!(
                 "shifted hue by {:.0} degrees, {} bitmaps recolored ({} copied), {} INI values changed",
                 hue_shift,
@@ -347,24 +369,23 @@ fn run(cli: Cli) -> Result<(), String> {
                 rep.bitmaps_copied,
                 rep.ini_values_changed
             );
+            print_shell(shell);
         }
         Cmd::Unpack { file, dir } => {
             let used = std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some());
             if used {
                 return Err(format!("{}: folder is not empty", dir.display()));
             }
-            let rep = Project::new(load(&file)?)
-                .save(&dir)
-                .map_err(|e| e.to_string())?;
+            let rep = load(&file)?.save(&dir).map_err(|e| e.to_string())?;
             println!("{}: {} files written", dir.display(), rep.written.len());
         }
         Cmd::Build { dir, output } => {
-            let s = Project::load(&dir).map_err(|e| e.to_string())?.style;
-            check_images(&s)?;
+            let p = Project::load(&dir).map_err(|e| e.to_string())?;
+            check_images(&p.style)?;
             if output.is_dir() {
                 return Err(format!("{}: is a folder", output.display()));
             }
-            println!("{}", store(&s, &output)?);
+            println!("{}", store(&p, &output)?);
         }
         Cmd::PatchUxtheme {
             input,
@@ -401,9 +422,10 @@ fn run(cli: Cli) -> Result<(), String> {
             name,
             scheme_name,
         } => {
-            let mut s = load(&base)?;
+            let mut p = load(&base)?;
             if let Some(h) = hue {
-                let src = s
+                let src = p
+                    .style
                     .scheme_hue(&scheme)
                     .map_err(|e| e.to_string())?
                     .ok_or(format!("scheme {scheme} has no dominant hue"))?;
@@ -412,20 +434,20 @@ fn run(cli: Cli) -> Result<(), String> {
                     focus_hue: Some(src),
                     ..Default::default()
                 };
-                let rep = s
-                    .recolor_scheme(&scheme, &adjust)
-                    .map_err(|e| e.to_string())?;
+                let (rep, shell) = p.recolor_scheme(&scheme, &adjust)?;
                 println!(
                     "recolored: {} bitmaps, {} INI values",
                     rep.bitmaps_changed, rep.ini_values_changed
                 );
+                print_shell(shell);
             }
+            let s = &mut p.style;
             if let Some(dir) = bitmaps {
-                let n = import_bitmaps(&mut s, &dir)?;
+                let n = import_bitmaps(s, &dir)?;
                 println!("{n} bitmaps replaced");
             }
             if let Some(file) = ini {
-                let n = apply_ini(&mut s, &scheme, &file)?;
+                let n = apply_ini(s, &scheme, &file)?;
                 println!("{n} INI values set");
             }
             if let Some(n) = name {
@@ -435,19 +457,19 @@ fn run(cli: Cli) -> Result<(), String> {
                 s.set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            check_images(&s)?;
-            println!("{}", store(&s, &output)?);
+            check_images(s)?;
+            println!("{}", store(&p, &output)?);
         }
         Cmd::Repack {
             input,
             output,
             name,
         } => {
-            let mut s = load(&input)?;
+            let mut p = load(&input)?;
             if let Some(n) = name {
-                s.set_display_name(&n);
+                p.style.set_display_name(&n);
             }
-            println!("{}", store(&s, &output)?);
+            println!("{}", store(&p, &output)?);
         }
         Cmd::Preview {
             file,
@@ -458,19 +480,31 @@ fn run(cli: Cli) -> Result<(), String> {
             width,
             height,
         } => {
-            use themeloom_core::render::{render_scene, Labels, SceneKind};
-            let s = load(&file)?;
+            use themeloom_core::render::{
+                render_explorer_bar, render_scene, ExplorerLabels, Labels, SceneKind,
+            };
             let kind = match scene.as_str() {
-                "desktop" => SceneKind::Desktop,
-                "controls" => SceneKind::Controls,
-                "startmenu" => SceneKind::StartMenu,
+                "desktop" => Some(SceneKind::Desktop),
+                "controls" => Some(SceneKind::Controls),
+                "startmenu" => Some(SceneKind::StartMenu),
+                "explorerbar" => None,
                 other => {
                     return Err(format!(
-                        "unknown scene {other}, use desktop, controls or startmenu"
+                        "unknown scene {other}, use desktop, controls, startmenu or explorerbar"
                     ))
                 }
             };
-            let sc = render_scene(&s, &scheme, &size, kind, width, height, &Labels::default())?;
+            let sc = match kind {
+                Some(kind) => {
+                    let s = load(&file)?.style;
+                    let labels = Labels::default();
+                    render_scene(&s, &scheme, &size, kind, width, height, &labels)?
+                }
+                None => {
+                    let shell = load_shell(&file, &scheme)?;
+                    render_explorer_bar(&shell, width, height, &ExplorerLabels::default())?
+                }
+            };
             let mut d = Dib::new_rgba(sc.canvas.width, sc.canvas.height);
             d.rgba = sc.canvas.rgba;
             write_png(&output, &d)?;
@@ -487,7 +521,7 @@ fn run(cli: Cli) -> Result<(), String> {
             }
         }
         Cmd::Extract { file, dir } => {
-            let s = load(&file)?;
+            let s = load(&file)?.style;
             std::fs::create_dir_all(dir.join("bitmaps")).map_err(|e| e.to_string())?;
             std::fs::create_dir_all(dir.join("ini")).map_err(|e| e.to_string())?;
             let mut n = 0;

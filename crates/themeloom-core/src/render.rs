@@ -10,6 +10,10 @@
 //! Every drawn part also becomes a [`Region`], so a click on the preview can
 //! select the INI section behind it.
 
+mod explorer;
+
+pub use explorer::{render_explorer_bar, ExplorerLabels};
+
 use std::collections::{BTreeMap, HashMap};
 
 use crate::color::Rgb;
@@ -271,6 +275,23 @@ impl Canvas {
             for x in r.x..r.x + r.w {
                 self.blend(x, y, [c.0, c.1, c.2, alpha]);
             }
+        }
+    }
+
+    /// Neutral stand-in for a program icon: icons come from the system, not
+    /// from the visual style.
+    fn icon_slot(&mut self, r: Rect, tint: Rgb) {
+        for y in 0..r.h {
+            let inset = match y.min(r.h - 1 - y) {
+                0 => 2,
+                1 => 1,
+                _ => 0,
+            };
+            self.fill_alpha(
+                Rect::new(r.x + inset, r.y + y, r.w - 2 * inset, 1),
+                tint,
+                56,
+            );
         }
     }
 
@@ -1426,23 +1447,6 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    /// Neutral stand-in for a program icon: icons come from the system, not
-    /// from the visual style.
-    fn icon_slot(&mut self, r: Rect, tint: Rgb) {
-        for y in 0..r.h {
-            let inset = match y.min(r.h - 1 - y) {
-                0 => 2,
-                1 => 1,
-                _ => 0,
-            };
-            self.canvas.fill_alpha(
-                Rect::new(r.x + inset, r.y + y, r.w - 2 * inset, 1),
-                tint,
-                56,
-            );
-        }
-    }
-
     /// One cell of a strip image drawn at true size, centered in `dst`.
     /// Used for images that hold several icons side by side in one frame,
     /// like `StartPanel.LogoffButtons`.
@@ -1518,7 +1522,7 @@ impl<'a> Renderer<'a> {
                 break;
             }
             let slot = Rect::new(inner.x + 4, y + (ih - icon) / 2, icon, icon);
-            self.icon_slot(slot, color);
+            self.canvas.icon_slot(slot, color);
             let tx = slot.x + icon + 6;
             let f = Font {
                 bold: first_group || font.bold,
@@ -1714,7 +1718,7 @@ impl<'a> Renderer<'a> {
                 .color("StartMenu::Toolbar", state, "TextColor")
                 .unwrap_or(Rgb(0, 0, 0));
             let slot = Rect::new(r.x + 8, r.y + (item_h - 16) / 2, 16, 16);
-            self.icon_slot(slot, color);
+            self.canvas.icon_slot(slot, color);
             self.text(
                 Rect::new(slot.x + 22, r.y, r.w - 38, item_h),
                 label,

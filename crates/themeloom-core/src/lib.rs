@@ -6,6 +6,8 @@ pub mod dib;
 pub mod ini;
 pub mod msstyles;
 pub mod render;
+pub mod shellstyle;
+pub mod uifile;
 pub mod uxtheme;
 pub mod version;
 
@@ -13,4 +15,6 @@ pub use color::{Adjust, Hsl, Rgb};
 pub use dib::Dib;
 pub use ini::IniDoc;
 pub use msstyles::{RecolorReport, Variant, VisualStyle};
+pub use shellstyle::{ShellReport, ShellStyle};
 pub use themeloom_pe as pe;
+pub use uifile::UiFile;

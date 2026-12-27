@@ -28,7 +28,9 @@ The violet result running on a real Windows XP SP3 machine:
 
 ![Explorer window and taskbar on Windows XP with the recolored style](docs/screenshots/06-xp-violet.png)
 
-Not there yet: Explorer task pane (`shellstyle.dll`), `.theme` packages, logon screen.
+The command line tool also recolors and previews the Explorer task pane (`shellstyle.dll`).
+
+Not there yet: the Explorer task pane in the app, `.theme` packages, logon screen.
 
 ## Theme projects in git
 
@@ -45,6 +47,7 @@ themeloom build mytheme MyTheme.msstyles
 | `ini/*.ini` | colors, margins and image references per scheme and size, as UTF-8 |
 | `bitmaps/*.png` | every image, indexed, RGB or RGBA like the bitmap in the style |
 | `resources/` | anything Themeloom does not interpret, byte for byte (only if there is any) |
+| `shellstyle/<Scheme>/` | the Explorer bar of a color scheme: `shellstyle.toml`, layout and colors in `uifile/*.txt`, its own `bitmaps/` and `resources/` |
 
 Nothing gets lost on the way: unpack and build give the same images, properties and strings again, only the file's version strings are written anew. PNGs may be saved in any color type, `build` converts them back to the depth in `theme.toml` and refuses transparency where the style has no alpha channel. To add an image, put it into `bitmaps/` and name it in an INI file.
 
@@ -55,6 +58,24 @@ themeloom recolor mytheme mytheme --hue 275
 ```
 
 A project unpacked from a Microsoft style contains Microsoft's artwork, so keep it private.
+
+## Explorer bar
+
+The task pane at the left of XP's Explorer is not part of the `.msstyles` file. Each color scheme has its own `shellstyle.dll` in a `Shell` folder next to the style:
+
+```
+Luna.msstyles
+Shell/NormalColor/shellstyle.dll
+```
+
+If that folder is there, every command that reads the style reads the Explorer bar too, and the output gets a `Shell` folder of its own. `recolor` changes both with the same settings. Since a `Shell` folder can only belong to one style, write the output to a folder without another `.msstyles` file: otherwise only the style is written, and Themeloom says so.
+
+```sh
+themeloom recolor Luna/Luna.msstyles Violet/Violet.msstyles --hue 275
+themeloom preview Violet/Violet.msstyles pane.png --scene explorerbar
+```
+
+`preview --scene explorerbar` also takes a `shellstyle.dll` directly.
 
 ## Building a theme from scratch
 

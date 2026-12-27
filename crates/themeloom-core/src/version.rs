@@ -20,7 +20,7 @@
 
 use std::fmt;
 
-use themeloom_pe::{rt, ResId, Resource, LANG_EN_US};
+use themeloom_pe::{rt, ResId, Resource, ResourceSet, LANG_EN_US};
 
 use crate::msstyles::VisualStyle;
 
@@ -299,34 +299,42 @@ impl VersionInfo {
     }
 }
 
+/// The parsed version resource of `set`, `None` if it has none.
+pub(crate) fn read_version(set: &ResourceSet) -> Option<Result<VersionInfo, VersionError>> {
+    set.of_kind(&ResId::Id(rt::VERSION))
+        .next()
+        .map(|r| VersionInfo::parse(&r.data))
+}
+
+/// Replaces the version resource. Keeps the language of an existing one
+/// (US English otherwise) and drops any further version resources, so
+/// Explorer cannot pick a stale one.
+pub(crate) fn write_version(set: &mut ResourceSet, info: &VersionInfo) {
+    let kind = ResId::Id(rt::VERSION);
+    let (name, lang, codepage) = set
+        .of_kind(&kind)
+        .next()
+        .map(|r| (r.name.clone(), r.lang, r.codepage))
+        .unwrap_or((ResId::Id(1), LANG_EN_US, 0));
+    set.resources.retain(|r| r.kind != kind);
+    set.set(Resource {
+        kind,
+        name,
+        lang,
+        codepage,
+        data: info.to_bytes(),
+    });
+}
+
 impl VisualStyle {
     /// The parsed `VERSION/1` resource, `None` if the style has none.
     pub fn version_info(&self) -> Option<Result<VersionInfo, VersionError>> {
-        self.resources
-            .of_kind(&ResId::Id(rt::VERSION))
-            .next()
-            .map(|r| VersionInfo::parse(&r.data))
+        read_version(&self.resources)
     }
 
-    /// Replaces the version resource. Keeps the language of an existing one
-    /// (US English otherwise) and drops any further version resources, so
-    /// Explorer cannot pick a stale one.
+    /// Replaces the version resource and keeps the language of the old one.
     pub fn set_version_info(&mut self, info: &VersionInfo) {
-        let kind = ResId::Id(rt::VERSION);
-        let (name, lang, codepage) = self
-            .resources
-            .of_kind(&kind)
-            .next()
-            .map(|r| (r.name.clone(), r.lang, r.codepage))
-            .unwrap_or((ResId::Id(1), LANG_EN_US, 0));
-        self.resources.resources.retain(|r| r.kind != kind);
-        self.resources.set(Resource {
-            kind,
-            name,
-            lang,
-            codepage,
-            data: info.to_bytes(),
-        });
+        write_version(&mut self.resources, info);
     }
 }
 

@@ -120,6 +120,62 @@ fn words(data: &[u8]) -> Vec<u16> {
         .collect()
 }
 
+/// All strings of the string tables in `set`, by id.
+pub(crate) fn read_strings(set: &ResourceSet) -> BTreeMap<u32, String> {
+    let mut out = BTreeMap::new();
+    for r in set.of_kind(&ResId::Id(rt::STRING)) {
+        let Some(block) = r.name.as_id().filter(|b| *b > 0) else {
+            continue;
+        };
+        let mut off = 0usize;
+        for i in 0..16u32 {
+            let Some(len) = r
+                .data
+                .get(off..off + 2)
+                .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
+            else {
+                break;
+            };
+            off += 2;
+            let Some(bytes) = r.data.get(off..off + 2 * len) else {
+                break;
+            };
+            off += 2 * len;
+            if len > 0 {
+                out.insert(
+                    (block as u32 - 1) * 16 + i,
+                    String::from_utf16_lossy(&words(bytes)),
+                );
+            }
+        }
+    }
+    out
+}
+
+/// Sets a string table entry in `set`, re-encoding its 16-string block.
+pub(crate) fn write_string(set: &mut ResourceSet, id: u32, value: &str) {
+    let block = (id / 16 + 1) as u16;
+    let all = read_strings(set);
+    let mut data = Vec::new();
+    for i in 0..16u32 {
+        let sid = (block as u32 - 1) * 16 + i;
+        let s = if sid == id {
+            Some(value.to_string())
+        } else {
+            all.get(&sid).cloned()
+        };
+        let units: Vec<u16> = s.map(|s| s.encode_utf16().collect()).unwrap_or_default();
+        data.extend_from_slice(&(units.len() as u16).to_le_bytes());
+        for u in units {
+            data.extend_from_slice(&u.to_le_bytes());
+        }
+    }
+    let lang = set
+        .get(&ResId::Id(rt::STRING), &ResId::Id(block))
+        .map_or(LANG_EN_US, |r| r.lang);
+    set.put(rt::STRING, block, lang, data);
+}
+
 /// A visual style loaded from an `.msstyles` file.
 #[derive(Clone, Debug)]
 pub struct VisualStyle {
@@ -261,56 +317,12 @@ impl VisualStyle {
 
     /// All strings of the string tables, by id.
     pub fn strings(&self) -> BTreeMap<u32, String> {
-        let mut out = BTreeMap::new();
-        for r in self.resources.of_kind(&ResId::Id(rt::STRING)) {
-            let Some(block) = r.name.as_id() else {
-                continue;
-            };
-            let mut off = 0usize;
-            for i in 0..16u32 {
-                let Some(len) = r
-                    .data
-                    .get(off..off + 2)
-                    .map(|b| u16::from_le_bytes([b[0], b[1]]) as usize)
-                else {
-                    break;
-                };
-                off += 2;
-                let Some(bytes) = r.data.get(off..off + 2 * len) else {
-                    break;
-                };
-                off += 2 * len;
-                if len > 0 {
-                    out.insert(
-                        (block as u32 - 1) * 16 + i,
-                        String::from_utf16_lossy(&words(bytes)),
-                    );
-                }
-            }
-        }
-        out
+        read_strings(&self.resources)
     }
 
     /// Sets a string table entry, re-encoding its 16-string block.
     pub fn set_string(&mut self, id: u32, value: &str) {
-        let block = (id / 16 + 1) as u16;
-        let all = self.strings();
-        let mut data = Vec::new();
-        for i in 0..16u32 {
-            let sid = (block as u32 - 1) * 16 + i;
-            let s = if sid == id {
-                Some(value.to_string())
-            } else {
-                all.get(&sid).cloned()
-            };
-            let units: Vec<u16> = s.map(|s| s.encode_utf16().collect()).unwrap_or_default();
-            data.extend_from_slice(&(units.len() as u16).to_le_bytes());
-            for u in units {
-                data.extend_from_slice(&u.to_le_bytes());
-            }
-        }
-        let lang = self.lang_of(&ResId::Id(rt::STRING), &ResId::Id(block));
-        self.resources.put(rt::STRING, block, lang, data);
+        write_string(&mut self.resources, id, value);
     }
 
     pub fn display_name(&self) -> Option<String> {

@@ -6,19 +6,23 @@
 //! | `ini/<RESOURCE>.ini` | properties, UTF-8 with LF |
 //! | `bitmaps/<RESOURCE>.png` | images in the PNG type that matches the bitmap |
 //! | `resources/` | resources Themeloom does not interpret |
+//! | `shellstyle/<Scheme>/` | Explorer bar of a color scheme (`shellstyle.dll`): `shellstyle.toml`, `uifile/*.txt`, `bitmaps/`, `resources/` |
 //!
 //! Loading a saved project gives the same resources again. The one exception
 //! is `VERSION`, of which only the number is kept: its strings are written
 //! anew for every style.
 
+mod files;
 mod image;
 mod manifest;
+mod shell;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub use files::ExportReport;
 pub use image::{decode_png, encode_png, fit_depth};
 use manifest::{is_file_safe, DEFAULT_MIN_DEPTH};
 pub use manifest::{IniFile, Key, Manifest, RawResource, Scheme, FORMAT};
@@ -26,7 +30,7 @@ pub use manifest::{IniFile, Key, Manifest, RawResource, Scheme, FORMAT};
 use themeloom_core::msstyles::encode_name_list;
 use themeloom_core::pe::{rt, ResId, Resource, ResourceSet, LANG_EN_US};
 use themeloom_core::version::{format_version, parse_version, stamped, VersionInfo};
-use themeloom_core::{Dib, IniDoc, VisualStyle};
+use themeloom_core::{Adjust, Dib, IniDoc, RecolorReport, ShellReport, ShellStyle, VisualStyle};
 
 pub const MANIFEST_FILE: &str = "theme.toml";
 const INI_DIR: &str = "ini";
@@ -37,7 +41,9 @@ const PACKTHEM_XP: [u8; 2] = [3, 0];
 const GIT_ATTRIBUTES: &str = "\
 *.toml text eol=lf
 *.ini text eol=lf
+*.txt text eol=lf
 *.png binary
+*.bin binary
 resources/* binary
 ";
 
@@ -77,11 +83,40 @@ pub struct SaveReport {
 #[derive(Clone, Debug)]
 pub struct Project {
     pub style: VisualStyle,
+    /// Explorer bars by color scheme id. Schemes without one use whatever XP
+    /// falls back to.
+    pub shell: BTreeMap<String, ShellStyle>,
 }
 
 impl Project {
     pub fn new(style: VisualStyle) -> Self {
-        Project { style }
+        Project {
+            style,
+            shell: BTreeMap::new(),
+        }
+    }
+
+    /// The Explorer bar of a color scheme.
+    pub fn shell_of(&self, scheme: &str) -> Option<&ShellStyle> {
+        let mut all = self.shell.iter();
+        all.find(|(id, _)| id.eq_ignore_ascii_case(scheme))
+            .map(|(_, s)| s)
+    }
+
+    /// Recolors one color scheme of the style and its Explorer bar.
+    pub fn recolor_scheme(
+        &mut self,
+        scheme: &str,
+        adjust: &Adjust,
+    ) -> Result<(RecolorReport, Option<ShellReport>), String> {
+        let rep = self.style.recolor_scheme(scheme, adjust);
+        let rep = rep.map_err(|e| e.to_string())?;
+        let shell = self
+            .shell
+            .iter_mut()
+            .find(|(id, _)| id.eq_ignore_ascii_case(scheme))
+            .map(|(_, s)| s.recolor(adjust));
+        Ok((rep, shell))
     }
 
     /// Whether `dir` is a project folder.
@@ -111,17 +146,8 @@ impl Project {
             style.set_ini(name, &IniDoc::parse(&crlf(&text)));
         }
 
-        let bitmap_dir = dir.join(BITMAP_DIR);
-        let bitmaps = list(&bitmap_dir, "png")?;
-        for name in m.bitmaps.keys() {
-            if !bitmaps.contains_key(name) {
-                let path = bitmap_dir.join(format!("{name}.png"));
-                return Err(at(&path)("file is missing"));
-            }
-        }
-        for (name, path) in &bitmaps {
-            let dib = read_bitmap(path, m.bitmaps.get(name).copied())?;
-            style.set_bitmap(name, &dib);
+        for (name, dib) in load_bitmaps(&dir.join(BITMAP_DIR), &m.bitmaps)? {
+            style.set_bitmap(&name, &dib);
         }
 
         put_name_lists(&mut style, &m);
@@ -142,18 +168,10 @@ impl Project {
                 _ => m.language,
             };
         }
-        for r in &m.resource {
-            let path = dir.join(RAW_DIR).join(&r.file);
-            style.resources.set(Resource {
-                kind: (&r.kind).into(),
-                name: (&r.name).into(),
-                lang: r.language,
-                codepage: r.codepage,
-                data: fs::read(&path).map_err(at(&path))?,
-            });
-        }
+        load_raw(dir, &m.resource, &mut style.resources)?;
         style.variants().map_err(at(&toml_path))?;
-        Ok(Project { style })
+        let shell = shell::load_all(dir, &style.color_names())?;
+        Ok(Project { style, shell })
     }
 
     /// Writes the project. In an existing project only files whose content
@@ -193,43 +211,16 @@ impl Project {
             remove(gone.filter(|n| !names.contains(*n)), &on_disk, &mut rep)?;
         }
 
-        let bitmap_dir = dir.join(BITMAP_DIR);
-        let on_disk = list_existing(&bitmap_dir, "png")?;
+        let mut bitmaps = BTreeMap::new();
         for name in m.bitmaps.keys() {
-            let dib = known.bitmap(name).map_err(at(dir))?;
-            let path = path_for(&on_disk, &bitmap_dir, name, "png");
-            let depth = old.as_ref().and_then(|o| o.bitmaps.get(name).copied());
-            // An unreadable file is simply replaced.
-            let same = path.is_file()
-                && read_bitmap(&path, depth).is_ok_and(|d| d == padded(&dib) || d == dib);
-            let png = if same {
-                Vec::new()
-            } else {
-                encode_png(&dib).map_err(at(&path))?
-            };
-            put(&path, &png, same, &mut rep)?;
+            bitmaps.insert(name.clone(), known.bitmap(name).map_err(at(dir))?);
         }
-        if let Some(old) = &old {
-            let gone = old.bitmaps.keys();
-            remove(
-                gone.filter(|n| !m.bitmaps.contains_key(*n)),
-                &on_disk,
-                &mut rep,
-            )?;
-        }
-
-        for (entry, r) in m.resource.iter().zip(&raw) {
-            let path = dir.join(RAW_DIR).join(&entry.file);
-            let same = fs::read(&path).is_ok_and(|d| d == r.data);
-            put(&path, &r.data, same, &mut rep)?;
-        }
-        if let Some(old) = &old {
-            for r in &old.resource {
-                if !m.resource.iter().any(|n| n.file == r.file) {
-                    remove_file(&dir.join(RAW_DIR).join(&r.file), &mut rep)?;
-                }
-            }
-        }
+        let old_depths = old.as_ref().map(|o| &o.bitmaps);
+        save_bitmaps(&dir.join(BITMAP_DIR), &bitmaps, old_depths, &mut rep)?;
+        let old_raw = old.as_ref().map(|o| o.resource.as_slice());
+        let old_raw = old_raw.unwrap_or_default();
+        save_raw(dir, &m.resource, &raw, old_raw, &mut rep)?;
+        shell::save_all(dir, &self.shell, &mut rep)?;
 
         if old.is_none() {
             let path = dir.join(".gitattributes");
@@ -513,6 +504,80 @@ fn read_bitmap(path: &Path, depth: Option<u16>) -> Res<Dib> {
     }
 }
 
+/// The PNGs of a folder by resource name. Every one in `depths` has to be there.
+fn load_bitmaps(dir: &Path, depths: &BTreeMap<String, u16>) -> Res<Vec<(String, Dib)>> {
+    let files = list_if(dir, "png", !depths.is_empty())?;
+    if let Some(name) = depths.keys().find(|n| !files.contains_key(*n)) {
+        return Err(at(&dir.join(format!("{name}.png")))("file is missing"));
+    }
+    files
+        .into_iter()
+        .map(|(name, path)| {
+            let dib = read_bitmap(&path, depths.get(&name).copied())?;
+            Ok((name, dib))
+        })
+        .collect()
+}
+
+fn save_bitmaps(
+    dir: &Path,
+    bitmaps: &BTreeMap<String, Dib>,
+    old: Option<&BTreeMap<String, u16>>,
+    rep: &mut SaveReport,
+) -> Res<()> {
+    let on_disk = list_existing(dir, "png")?;
+    for (name, dib) in bitmaps {
+        let path = path_for(&on_disk, dir, name, "png");
+        let depth = old.and_then(|o| o.get(name).copied());
+        // An unreadable file is simply replaced.
+        let same = path.is_file()
+            && read_bitmap(&path, depth).is_ok_and(|d| d == padded(dib) || d == *dib);
+        let png = if same {
+            Vec::new()
+        } else {
+            encode_png(dib).map_err(at(&path))?
+        };
+        put(&path, &png, same, rep)?;
+    }
+    let gone = old.into_iter().flat_map(|o| o.keys());
+    remove(gone.filter(|n| !bitmaps.contains_key(*n)), &on_disk, rep)
+}
+
+/// Reads the resources stored as they are into `set`.
+fn load_raw(dir: &Path, entries: &[RawResource], set: &mut ResourceSet) -> Res<()> {
+    for r in entries {
+        let path = dir.join(RAW_DIR).join(&r.file);
+        set.set(Resource {
+            kind: (&r.kind).into(),
+            name: (&r.name).into(),
+            lang: r.language,
+            codepage: r.codepage,
+            data: fs::read(&path).map_err(at(&path))?,
+        });
+    }
+    Ok(())
+}
+
+fn save_raw(
+    dir: &Path,
+    entries: &[RawResource],
+    raw: &[Resource],
+    old: &[RawResource],
+    rep: &mut SaveReport,
+) -> Res<()> {
+    for (entry, r) in entries.iter().zip(raw) {
+        let path = dir.join(RAW_DIR).join(&entry.file);
+        let same = fs::read(&path).is_ok_and(|d| d == r.data);
+        put(&path, &r.data, same, rep)?;
+    }
+    for r in old {
+        if !entries.iter().any(|n| n.file == r.file) {
+            remove_file(&dir.join(RAW_DIR).join(&r.file), rep)?;
+        }
+    }
+    Ok(())
+}
+
 /// Files of one type by resource name (the upper-case file name).
 fn list(dir: &Path, ext: &str) -> Res<BTreeMap<String, PathBuf>> {
     let mut out = BTreeMap::new();
@@ -542,7 +607,13 @@ fn list(dir: &Path, ext: &str) -> Res<BTreeMap<String, PathBuf>> {
 }
 
 fn list_existing(dir: &Path, ext: &str) -> Res<BTreeMap<String, PathBuf>> {
-    if dir.is_dir() {
+    list_if(dir, ext, false)
+}
+
+/// Like [`list`], but a folder that does not exist is only an error if it is
+/// `needed`.
+fn list_if(dir: &Path, ext: &str, needed: bool) -> Res<BTreeMap<String, PathBuf>> {
+    if needed || dir.is_dir() {
         list(dir, ext)
     } else {
         Ok(BTreeMap::new())
