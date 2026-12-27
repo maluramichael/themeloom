@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use themeloom_core::pe::{ResId, LANG_EN_US};
 
+use crate::desktop::DesktopTable;
+
 /// Version of the project format this build reads and writes.
 pub const FORMAT: u32 = 1;
 
@@ -40,6 +42,9 @@ pub struct Manifest {
     /// Resources Themeloom does not interpret, stored as they are.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resource: Vec<RawResource>,
+    /// Wallpaper, cursors, sounds, icons and screen saver of the theme.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub desktop: Option<DesktopTable>,
     /// Bits per pixel of every bitmap.
     #[serde(default)]
     pub bitmaps: BTreeMap<String, u16>,
@@ -182,7 +187,7 @@ impl Manifest {
         if let Some(n) = self.bitmaps.keys().find(|n| !is_file_safe(n)) {
             return Err(format!("{n:?} is not a valid bitmap name"));
         }
-        Ok(())
+        self.desktop.as_ref().map_or(Ok(()), DesktopTable::check)
     }
 }
 

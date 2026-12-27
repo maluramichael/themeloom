@@ -6,26 +6,32 @@
 //! | `ini/<RESOURCE>.ini` | properties, UTF-8 with LF |
 //! | `bitmaps/<RESOURCE>.png` | images in the PNG type that matches the bitmap |
 //! | `resources/` | resources Themeloom does not interpret |
+//! | `desktop/` | wallpaper, cursors, sounds, icons and screen saver, named in `[desktop]` of `theme.toml` |
 //! | `shellstyle/<Scheme>/` | Explorer bar of a color scheme (`shellstyle.dll`): `shellstyle.toml`, `uifile/*.txt`, `bitmaps/`, `resources/` |
 //!
 //! Loading a saved project gives the same resources again. The one exception
 //! is `VERSION`, of which only the number is kept: its strings are written
 //! anew for every style.
 
+mod desktop;
 mod files;
 mod image;
 mod manifest;
+mod package;
 mod shell;
+mod zip;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+pub use desktop::{Desktop, DesktopTable, Position, CURSORS};
 pub use files::ExportReport;
 pub use image::{decode_png, encode_png, fit_depth};
 use manifest::{is_file_safe, DEFAULT_MIN_DEPTH};
 pub use manifest::{IniFile, Key, Manifest, RawResource, Scheme, FORMAT};
+pub use package::Package;
 
 use themeloom_core::msstyles::encode_name_list;
 use themeloom_core::pe::{rt, ResId, Resource, ResourceSet, LANG_EN_US};
@@ -45,6 +51,7 @@ const GIT_ATTRIBUTES: &str = "\
 *.png binary
 *.bin binary
 resources/* binary
+desktop/* binary
 ";
 
 /// What went wrong, and in which file.
@@ -86,6 +93,9 @@ pub struct Project {
     /// Explorer bars by color scheme id. Schemes without one use whatever XP
     /// falls back to.
     pub shell: BTreeMap<String, ShellStyle>,
+    /// Wallpaper, cursors, sounds and so on. `None` if the source cannot say,
+    /// as with a style file: saving into a project then keeps what is there.
+    pub desktop: Option<Desktop>,
 }
 
 impl Project {
@@ -93,6 +103,7 @@ impl Project {
         Project {
             style,
             shell: BTreeMap::new(),
+            desktop: None,
         }
     }
 
@@ -171,7 +182,12 @@ impl Project {
         load_raw(dir, &m.resource, &mut style.resources)?;
         style.variants().map_err(at(&toml_path))?;
         let shell = shell::load_all(dir, &style.color_names())?;
-        Ok(Project { style, shell })
+        let desktop = Some(Desktop::load(dir, m.desktop.unwrap_or_default())?);
+        Ok(Project {
+            style,
+            shell,
+            desktop,
+        })
     }
 
     /// Writes the project. In an existing project only files whose content
@@ -188,8 +204,16 @@ impl Project {
             resources: known,
             was_signed: false,
         };
-        let m = describe(&known, &raw).map_err(at(dir))?;
+        let mut m = describe(&known, &raw).map_err(at(dir))?;
         let mut rep = SaveReport::default();
+        let old_desktop = old.as_ref().and_then(|o| o.desktop.as_ref());
+        m.desktop = match &self.desktop {
+            Some(d) => {
+                d.save(dir, old_desktop, &mut rep)?;
+                Some(d.table.clone()).filter(|t| *t != DesktopTable::default())
+            }
+            None => old_desktop.cloned(),
+        };
 
         let ini_dir = dir.join(INI_DIR);
         let on_disk = list_existing(&ini_dir, "ini")?;
@@ -358,6 +382,7 @@ fn describe(style: &VisualStyle, raw: &[Resource]) -> Result<Manifest, String> {
         scheme,
         ini,
         resource: raw_entries(raw),
+        desktop: None,
         bitmaps,
         strings: strings
             .into_iter()

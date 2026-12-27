@@ -30,7 +30,9 @@ The violet result running on a real Windows XP SP3 machine:
 
 The command line tool also recolors and previews the Explorer task pane (`shellstyle.dll`).
 
-Not there yet: the Explorer task pane in the app, `.theme` packages, logon screen.
+The command line tool also exports complete themes with wallpaper, cursors, sounds and an installer.
+
+Not there yet: the Explorer task pane and the theme export in the app, logon screen.
 
 ## Theme projects in git
 
@@ -47,6 +49,7 @@ themeloom build mytheme MyTheme.msstyles
 | `ini/*.ini` | colors, margins and image references per scheme and size, as UTF-8 |
 | `bitmaps/*.png` | every image, indexed, RGB or RGBA like the bitmap in the style |
 | `resources/` | anything Themeloom does not interpret, byte for byte (only if there is any) |
+| `desktop/` | wallpaper, cursors, sounds, icons and screen saver, see [Complete themes](#complete-themes) |
 | `shellstyle/<Scheme>/` | the Explorer bar of a color scheme: `shellstyle.toml`, layout and colors in `uifile/*.txt`, its own `bitmaps/` and `resources/` |
 
 Nothing gets lost on the way: unpack and build give the same images, properties and strings again, only the file's version strings are written anew. PNGs may be saved in any color type, `build` converts them back to the depth in `theme.toml` and refuses transparency where the style has no alpha channel. To add an image, put it into `bitmaps/` and name it in an INI file.
@@ -76,6 +79,50 @@ themeloom preview Violet/Violet.msstyles pane.png --scene explorerbar
 ```
 
 `preview --scene explorerbar` also takes a `shellstyle.dll` directly.
+
+## Complete themes
+
+A visual style only covers windows and controls. Wallpaper, cursors, sounds, desktop icons and the screen saver go into the folder `desktop/` of a project, and `theme.toml` says what they are for. Everything in this table is optional:
+
+```toml
+[desktop]
+wallpaper = "hills.jpg"          # .bmp or .jpg
+wallpaper_position = "stretch"   # or "center", "tile"
+screen_saver = "stars.scr"
+
+[desktop.cursors]                # .cur or .ani
+Arrow = "arrow.cur"
+Wait = "busy.ani"
+
+[desktop.sounds]                 # .wav, by event name in the registry
+SystemStart = "hello.wav"
+"Explorer/EmptyRecycleBin" = "crumple.wav"
+
+[desktop.icons]                  # .ico
+my_computer = "computer.ico"
+recycle_bin_full = "full.ico"
+recycle_bin_empty = "empty.ico"
+```
+
+The other cursors are `Help`, `AppStarting`, `NWPen`, `No`, `SizeNS`, `SizeWE`, `Crosshair`, `IBeam`, `SizeNWSE`, `SizeNESW`, `SizeAll`, `UpArrow` and `Hand`, the other icons `my_documents` and `network_places`.
+
+```sh
+themeloom export mytheme MyTheme.zip   # or a new folder
+```
+
+The result has the layout of `C:\WINDOWS\Resources\Themes`, plus an installer:
+
+```
+MyTheme.theme
+MyTheme/MyTheme.msstyles
+MyTheme/Shell/NormalColor/shellstyle.dll
+MyTheme/Wallpaper, Cursors, Sounds, Icons, ScreenSaver
+MyTheme/MyTheme.inf, uninstall.cmd
+install.cmd
+README.txt
+```
+
+On XP, unpack the ZIP and start `install.cmd` as an administrator. It copies the files, adds an entry to Add or Remove Programs and opens the theme in Display Properties. The installer is plain text and leaves `uxtheme.dll` alone, so [XP has to be prepared once](#using-the-result-on-xp). The same version of Themeloom always writes the same ZIP for the same project, byte for byte.
 
 ## Building a theme from scratch
 

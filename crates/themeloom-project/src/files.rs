@@ -46,32 +46,42 @@ impl Project {
         Ok(p)
     }
 
-    /// Writes an unsigned style file and its Explorer bars. The VERSION
-    /// strings of all files name this theme.
+    /// The style and its Explorer bars as they go into files. The VERSION
+    /// strings of all of them name this theme.
+    pub(crate) fn stamped_files(&self, file_name: &str) -> (VisualStyle, Vec<(&str, ShellStyle)>) {
+        let style = stamped(&self.style, file_name);
+        let info = style.version_info().and_then(Result::ok);
+        let shells = self.shell.iter().map(|(scheme, shell)| {
+            let shell = match &info {
+                Some(i) => shell.stamped(i),
+                None => shell.clone(),
+            };
+            (scheme.as_str(), shell)
+        });
+        let shells = shells.collect();
+        (style, shells)
+    }
+
+    /// Writes an unsigned style file and its Explorer bars.
     pub fn export(&self, output: &Path) -> Res<ExportReport> {
         let name = output.file_name().unwrap_or_default().to_string_lossy();
-        let style = stamped(&self.style, &name);
+        let (style, shells) = self.stamped_files(&name);
         let bytes = style.to_bytes();
         fs::write(output, &bytes).map_err(at(output))?;
         let mut rep = ExportReport {
             bytes: bytes.len(),
             ..Default::default()
         };
-        if self.shell.is_empty() {
+        if shells.is_empty() {
             return Ok(rep);
         }
         rep.shell_taken_by = other_style(output);
         if rep.shell_taken_by.is_some() {
             return Ok(rep);
         }
-        let info = style.version_info().and_then(Result::ok);
-        for (scheme, shell) in &self.shell {
+        for (scheme, shell) in shells {
             let dir = folder_of(output).join(SHELL_DIR).join(scheme);
             let file = dir.join(FILE_NAME);
-            let shell = match &info {
-                Some(i) => shell.stamped(i),
-                None => shell.clone(),
-            };
             fs::create_dir_all(&dir).map_err(at(&dir))?;
             fs::write(&file, shell.to_bytes()).map_err(at(&file))?;
             rep.shellstyles.push(file);

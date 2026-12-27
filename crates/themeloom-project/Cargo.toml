@@ -8,8 +8,13 @@ authors.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 
+[features]
+# A test that installs a theme into the running Windows, meant for CI.
+install-test = []
+
 [dependencies]
 themeloom-core = { path = "../themeloom-core" }
+flate2 = "1.1"
 png = "0.18"
 serde = { version = "1", features = ["derive"] }
 toml = "1"

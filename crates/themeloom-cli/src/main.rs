@@ -35,6 +35,13 @@ enum Cmd {
     },
     /// Build an unsigned style from a project folder
     Build { dir: PathBuf, output: PathBuf },
+    /// Export a theme for XP: .theme file, style, Explorer bars, wallpaper,
+    /// cursors and sounds, with an installer
+    Export {
+        project: PathBuf,
+        /// New or empty folder, or a file ending in .zip
+        output: PathBuf,
+    },
     /// Recolor one color scheme and write a new, unsigned style. If the output
     /// is a project folder, the result is saved into it
     Recolor {
@@ -386,6 +393,25 @@ fn run(cli: Cli) -> Result<(), String> {
                 return Err(format!("{}: is a folder", output.display()));
             }
             println!("{}", store(&p, &output)?);
+        }
+        Cmd::Export { project, output } => {
+            let p = load(&project)?;
+            check_images(&p.style)?;
+            let package = p.package().map_err(|e| e.to_string())?;
+            let is_zip = output
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("zip"));
+            if is_zip {
+                let error = |e: &dyn std::fmt::Display| format!("{}: {e}", output.display());
+                let data = package.to_zip().map_err(|e| error(&e))?;
+                std::fs::write(&output, data).map_err(|e| error(&e))?;
+            } else {
+                package.write_folder(&output).map_err(|e| e.to_string())?;
+            }
+            println!("{}: theme \"{}\"", output.display(), package.name);
+            for (path, data) in package.files() {
+                println!("  {path} ({} bytes)", data.len());
+            }
         }
         Cmd::PatchUxtheme {
             input,
