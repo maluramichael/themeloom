@@ -1,7 +1,6 @@
 [package]
 name = "themeloom-app"
 description = "Themeloom desktop app"
-default-run = "themeloom-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -27,7 +26,3 @@ base64 = "0.22"
 
 [dev-dependencies]
 themeloom-testdata = { path = "../../crates/themeloom-testdata" }
-
-[[bin]]
-name = "themeloom-devserver"
-path = "src/bin/devserver.rs"

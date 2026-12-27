@@ -1,6 +1,6 @@
 // Every backend call goes through `call(cmd, args)`. Inside Tauri it uses the
 // `call` command, in a plain browser it talks to the dev server
-// (`cargo run --bin themeloom-devserver`), which runs the same Rust code.
+// (`cargo run --example devserver`), which runs the same Rust code.
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

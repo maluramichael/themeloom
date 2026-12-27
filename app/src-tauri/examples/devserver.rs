@@ -1,8 +1,9 @@
 //! Development bridge: serves `api::dispatch` over HTTP on 127.0.0.1, so the
 //! frontend can run in a normal browser (Vite + Playwright) against the real
-//! backend. Not part of the app bundle.
+//! backend. An example and not a binary, because Tauri puts every binary of the
+//! crate into the app bundle.
 //!
-//! `cargo run --bin themeloom-devserver -- [port]` (default 5175)
+//! `cargo run --example devserver -- [port]` (default 5175)
 //! POST /call {"cmd": "...", "args": {...}} -> {"ok": value} | {"err": "..."}
 
 use std::io::{BufRead, BufReader, Read, Write};

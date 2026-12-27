@@ -10,7 +10,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "e2e": "playwright test",
-    "devserver": "cargo run --release --bin themeloom-devserver"
+    "devserver": "cargo run --release --example devserver"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.5",
