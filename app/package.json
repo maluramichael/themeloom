@@ -8,7 +8,7 @@
     "start": "tauri dev",
     "build": "vite build",
     "tauri": "tauri",
-    "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
+    "test": "vitest run",
     "e2e": "playwright test",
     "devserver": "cargo run --release --bin themeloom-devserver"
   },

@@ -97,6 +97,8 @@ THEMELOOM_FIXTURES=/path/to/files cargo test --workspace -- --include-ignored
 
 A missing file then fails its test. Needed: `luna.msstyles`, `RoyalNoir.msstyles`, `luna-normalcolor-shellstyle.dll`, `logonui-5512.exe` and `uxtheme-5512.dll` (the last two from XP SP3, build 5512).
 
+GitHub Actions runs the tests on macOS and Windows for every change and keeps the desktop builds of each run as artifacts for 14 days. They are not signed with a certificate, so both systems warn on the first start.
+
 The command line tool:
 
 ```sh

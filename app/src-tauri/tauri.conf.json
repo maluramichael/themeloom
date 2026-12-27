@@ -32,6 +32,6 @@
     "longDescription": "Themeloom builds and edits Windows XP visual styles: msstyles, theme packages and logon screens.",
     "copyright": "Copyright (c) 2026 Michael Malura",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
-    "macOS": { "minimumSystemVersion": "11.0" }
+    "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" }
   }
 }

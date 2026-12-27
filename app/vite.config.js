@@ -11,6 +11,8 @@ export default defineConfig({
   build: { target: "es2022", sourcemap: false },
   test: {
     environment: "jsdom",
+    // Node's own localStorage would shadow the one of jsdom.
+    execArgv: ["--no-experimental-webstorage"],
     setupFiles: ["./src/test/setup.js"],
     include: ["src/**/*.test.{js,jsx}"],
   },

@@ -1,0 +1,106 @@
+# Tests and desktop builds on macOS and Windows. The runners have no Windows XP
+# files: tests that need one are listed as ignored, all others use styles built
+# in the test itself.
+name: CI
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["**.md", "docs/**", "themes/**"]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", "themes/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# PowerShell would swallow the `--` in `npm run tauri -- build`.
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable && rustc -V
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Frontend tests
+        working-directory: app
+        run: npm ci && npm test
+      # The Tauri crate embeds app/dist and does not compile without it.
+      - name: Frontend build
+        working-directory: app
+        run: npm run build
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Rust tests
+        run: cargo test --workspace --locked --no-fail-fast
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  bundle:
+    name: Bundle (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-universal
+            os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin
+            path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - name: windows-x64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+            args: ""
+            path: |
+              target/release/bundle/nsis/*.exe
+              target/release/bundle/msi/*.msi
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal --target ${{ matrix.targets }} && rustup default stable && rustc -V
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build
+        working-directory: app
+        run: npm ci && npm run tauri -- build --ci ${{ matrix.args }} -- --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: themeloom-${{ matrix.name }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+          retention-days: 14
