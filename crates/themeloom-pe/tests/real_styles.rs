@@ -1,24 +1,12 @@
 //! Round-trip tests against real visual styles. The files are copyrighted and
-//! never part of the repository: point THEMELOOM_FIXTURES at a folder holding
-//! them, otherwise these tests are skipped.
+//! never part of the repository, so these tests are ignored by default; see
+//! `themeloom-testdata` for where the files go.
 
-use std::path::PathBuf;
 use themeloom_pe::{read_image_info, read_resources, write_resource_dll, WriteOptions};
-
-fn fixture(name: &str) -> Option<Vec<u8>> {
-    let dir = std::env::var_os("THEMELOOM_FIXTURES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../themeloom-fixtures")
-        });
-    std::fs::read(dir.join(name)).ok()
-}
+use themeloom_testdata::fixture;
 
 fn roundtrip(name: &str) {
-    let Some(orig) = fixture(name) else {
-        eprintln!("skipping {name}: fixture not available");
-        return;
-    };
+    let orig = fixture(name);
     let info = read_image_info(&orig).unwrap();
     let set = read_resources(&orig).unwrap();
     assert!(!set.is_empty());
@@ -45,25 +33,27 @@ fn roundtrip(name: &str) {
 }
 
 #[test]
+#[ignore = "needs fixture luna.msstyles"]
 fn luna_roundtrip() {
     roundtrip("luna.msstyles");
 }
 
 #[test]
+#[ignore = "needs fixture RoyalNoir.msstyles"]
 fn royale_noir_roundtrip() {
     roundtrip("RoyalNoir.msstyles");
 }
 
 #[test]
+#[ignore = "needs fixture luna-normalcolor-shellstyle.dll"]
 fn luna_shellstyle_roundtrip() {
     roundtrip("luna-normalcolor-shellstyle.dll");
 }
 
 #[test]
+#[ignore = "needs fixture logonui-5512.exe"]
 fn logonui_resources_readable() {
-    let Some(orig) = fixture("logonui-5512.exe") else {
-        return;
-    };
+    let orig = fixture("logonui-5512.exe");
     let set = read_resources(&orig).unwrap();
     assert!(!set.is_empty());
 }

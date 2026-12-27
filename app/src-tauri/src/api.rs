@@ -688,15 +688,10 @@ mod tests {
         assert!(e.starts_with("bad arguments"), "{e}");
     }
 
-    fn fixture() -> Option<String> {
-        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../themeloom-fixtures/RoyalNoir.msstyles");
-        p.exists().then(|| p.display().to_string())
-    }
-
     #[test]
+    #[ignore = "needs fixture RoyalNoir.msstyles"]
     fn open_render_recolor_undo() {
-        let Some(path) = fixture() else { return };
+        let path = themeloom_testdata::fixture_path("RoyalNoir.msstyles");
         let st = AppState::default();
         let v = dispatch(&st, "open", json!({ "path": path })).unwrap();
         assert_eq!(v["schemes"][0]["id"], "NormalColor");

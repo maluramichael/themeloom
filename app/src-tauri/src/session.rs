@@ -234,10 +234,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs fixture RoyalNoir.msstyles"]
     fn saved_files_carry_their_own_version_strings() {
-        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../themeloom-fixtures/RoyalNoir.msstyles");
-        let Ok(data) = std::fs::read(&p) else { return };
+        let data = themeloom_testdata::fixture("RoyalNoir.msstyles");
         let mut style = VisualStyle::from_bytes(&data).unwrap();
         style.set_display_name("Royale Violet");
         let out = VisualStyle::from_bytes(

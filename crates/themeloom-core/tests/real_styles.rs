@@ -1,25 +1,15 @@
 //! Tests against real visual styles. The files are copyrighted and never part
-//! of the repository: point THEMELOOM_FIXTURES at a folder holding them,
-//! otherwise these tests are skipped.
+//! of the repository, so these tests are ignored by default; see
+//! `themeloom-testdata` for where the files go.
 
-use std::path::PathBuf;
 use themeloom_core::color::{hue_delta, Adjust};
 use themeloom_core::VisualStyle;
-
-fn fixture(name: &str) -> Option<Vec<u8>> {
-    let dir = std::env::var_os("THEMELOOM_FIXTURES")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../themeloom-fixtures")
-        });
-    std::fs::read(dir.join(name)).ok()
-}
+use themeloom_testdata::fixture;
 
 #[test]
+#[ignore = "needs fixture luna.msstyles"]
 fn luna_structure() {
-    let Some(data) = fixture("luna.msstyles") else {
-        return;
-    };
+    let data = fixture("luna.msstyles");
     let s = VisualStyle::from_bytes(&data).unwrap();
     assert!(s.was_signed);
     assert_eq!(s.color_names(), ["NormalColor", "Metallic", "HomeStead"]);
@@ -58,10 +48,9 @@ fn luna_structure() {
 }
 
 #[test]
+#[ignore = "needs fixture RoyalNoir.msstyles"]
 fn royale_noir_structure() {
-    let Some(data) = fixture("RoyalNoir.msstyles") else {
-        return;
-    };
+    let data = fixture("RoyalNoir.msstyles");
     let s = VisualStyle::from_bytes(&data).unwrap();
     assert_eq!(s.color_names(), ["NormalColor", "Metallic"]);
     let v = s.variants().unwrap();
@@ -83,10 +72,9 @@ fn royale_noir_structure() {
 }
 
 #[test]
+#[ignore = "needs fixture RoyalNoir.msstyles"]
 fn royale_recolor_to_violet() {
-    let Some(data) = fixture("RoyalNoir.msstyles") else {
-        return;
-    };
+    let data = fixture("RoyalNoir.msstyles");
     let mut s = VisualStyle::from_bytes(&data).unwrap();
     let before_noir: Vec<_> = s
         .images_by_color()
@@ -148,13 +136,11 @@ fn royale_recolor_to_violet() {
 }
 
 #[test]
+#[ignore = "needs fixture RoyalNoir.msstyles and luna.msstyles"]
 fn royale_and_luna_render_scenes() {
     use themeloom_core::render::{render_scene, Labels, SceneKind};
     for name in ["RoyalNoir.msstyles", "luna.msstyles"] {
-        let Some(data) = fixture(name) else {
-            eprintln!("skip: fixture {name} missing");
-            continue;
-        };
+        let data = fixture(name);
         let style = VisualStyle::from_bytes(&data).unwrap();
         for kind in [SceneKind::Desktop, SceneKind::Controls] {
             let sc = render_scene(

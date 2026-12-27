@@ -3709,6 +3709,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "themeloom-core",
+ "themeloom-testdata",
 ]
 
 [[package]]
@@ -3725,10 +3726,18 @@ name = "themeloom-core"
 version = "0.1.0"
 dependencies = [
  "themeloom-pe",
+ "themeloom-testdata",
 ]
 
 [[package]]
 name = "themeloom-pe"
+version = "0.1.0"
+dependencies = [
+ "themeloom-testdata",
+]
+
+[[package]]
+name = "themeloom-testdata"
 version = "0.1.0"
 
 [[package]]

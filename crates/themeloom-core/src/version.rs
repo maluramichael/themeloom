@@ -531,18 +531,7 @@ pub fn stamped(style: &VisualStyle, file_name: &str) -> VisualStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
-
-    /// Real styles are copyrighted and never in the repository; see
-    /// `tests/real_styles.rs`.
-    fn fixture(name: &str) -> Option<Vec<u8>> {
-        let dir = std::env::var_os("THEMELOOM_FIXTURES")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../themeloom-fixtures")
-            });
-        std::fs::read(dir.join(name)).ok()
-    }
+    use themeloom_testdata::fixture;
 
     fn sample() -> VersionInfo {
         let mut v = VersionInfo::new([1, 2, 3, 4]);
@@ -595,12 +584,10 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs fixture luna.msstyles and RoyalNoir.msstyles"]
     fn real_styles_roundtrip() {
-        let mut checked = 0;
         for name in ["luna.msstyles", "RoyalNoir.msstyles"] {
-            let Some(data) = fixture(name) else {
-                continue;
-            };
+            let data = fixture(name);
             let mut style = VisualStyle::from_bytes(&data).unwrap();
             let original = style
                 .resources
@@ -629,8 +616,6 @@ mod tests {
             let res: Vec<_> = reread.resources.of_kind(&ResId::Id(rt::VERSION)).collect();
             assert_eq!(res.len(), 1, "{name}");
             assert_eq!((res[0].lang, &res[0].name), (original.lang, &original.name));
-            checked += 1;
         }
-        eprintln!("version resource checked in {checked} real styles");
     }
 }

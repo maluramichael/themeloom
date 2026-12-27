@@ -9,3 +9,6 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+themeloom-testdata = { path = "../themeloom-testdata" }

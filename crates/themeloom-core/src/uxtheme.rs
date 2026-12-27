@@ -223,10 +223,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs fixture uxtheme-5512.dll"]
     fn real_dll_patches_to_the_verified_result() {
-        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../themeloom-fixtures/uxtheme-5512.dll");
-        let Ok(orig) = std::fs::read(&p) else { return };
+        let orig = themeloom_testdata::fixture("uxtheme-5512.dll");
         assert_eq!(identify(&orig).unwrap().state, State::Original);
         let (patched, id) = patch(&orig).unwrap();
         assert_eq!(id.state, State::Patched);

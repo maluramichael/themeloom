@@ -1,0 +1,10 @@
+[package]
+name = "themeloom-testdata"
+description = "Locates the real XP files some tests need. Test helper, never shipped."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false

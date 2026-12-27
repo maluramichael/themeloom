@@ -63,6 +63,14 @@ npm test             # frontend tests
 cargo test --workspace
 ```
 
+Some tests run against real Windows XP files. Those belong to Microsoft and are not in this repository, so `cargo test` lists these tests as ignored. If you have the files, put them in a folder `themeloom-fixtures` next to the repository, or point `THEMELOOM_FIXTURES` at them, and run everything:
+
+```sh
+THEMELOOM_FIXTURES=/path/to/files cargo test --workspace -- --include-ignored
+```
+
+A missing file then fails its test. Needed: `luna.msstyles`, `RoyalNoir.msstyles`, `luna-normalcolor-shellstyle.dll`, `logonui-5512.exe` and `uxtheme-5512.dll` (the last two from XP SP3, build 5512).
+
 The command line tool:
 
 ```sh
