@@ -30,6 +30,32 @@ The violet result running on a real Windows XP SP3 machine:
 
 Not there yet: Explorer task pane (`shellstyle.dll`), `.theme` packages, logon screen.
 
+## Theme projects in git
+
+`unpack` turns a visual style into a folder of text and PNG files, `build` turns the folder back into a style:
+
+```sh
+themeloom unpack Some.msstyles mytheme
+themeloom build mytheme MyTheme.msstyles
+```
+
+| Path | Content |
+|---|---|
+| `theme.toml` | name, version, color schemes, sizes, string table, color depth of every bitmap |
+| `ini/*.ini` | colors, margins and image references per scheme and size, as UTF-8 |
+| `bitmaps/*.png` | every image, indexed, RGB or RGBA like the bitmap in the style |
+| `resources/` | anything Themeloom does not interpret, byte for byte (only if there is any) |
+
+Nothing gets lost on the way: unpack and build give the same images, properties and strings again, only the file's version strings are written anew. PNGs may be saved in any color type, `build` converts them back to the depth in `theme.toml` and refuses transparency where the style has no alpha channel. To add an image, put it into `bitmaps/` and name it in an INI file.
+
+`info`, `recolor`, `compose`, `preview` and `extract` also take a project folder. `recolor` and `compose` can save into one, and only touch the files that change:
+
+```sh
+themeloom recolor mytheme mytheme --hue 275
+```
+
+A project unpacked from a Microsoft style contains Microsoft's artwork, so keep it private.
+
 ## Building a theme from scratch
 
 `compose` takes a base style, optionally shifts its hue, then swaps in your own bitmaps (PNG files named after the resource, at the original size) and sets INI values in every size of a color scheme. [themes/neonloom](themes/neonloom) is a full example: a Python script draws new window chrome, round caption buttons, a slanted start button, taskbar, tray and a dark start menu on top of Royale.

@@ -6,12 +6,14 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use themeloom_core::color::{hue_delta, Adjust};
 use themeloom_core::{Dib, VisualStyle};
+use themeloom_project::{decode_png, encode_png, Project};
 
 #[derive(Parser)]
 #[command(
     name = "themeloom",
     version,
-    about = "Build and edit Windows XP visual styles"
+    about = "Build and edit Windows XP visual styles",
+    after_help = "Every command that reads a style also takes a project folder made by `unpack`."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -22,7 +24,17 @@ struct Cli {
 enum Cmd {
     /// Show name, color schemes, sizes and resource counts of a style
     Info { file: PathBuf },
-    /// Recolor one color scheme and write a new, unsigned style
+    /// Turn a style into a project folder: theme.toml, INI files and PNGs
+    /// that are easy to edit and to keep in git
+    Unpack {
+        file: PathBuf,
+        /// New or empty folder
+        dir: PathBuf,
+    },
+    /// Build an unsigned style from a project folder
+    Build { dir: PathBuf, output: PathBuf },
+    /// Recolor one color scheme and write a new, unsigned style. If the output
+    /// is a project folder, the result is saved into it
     Recolor {
         input: PathBuf,
         output: PathBuf,
@@ -115,8 +127,47 @@ enum Cmd {
 }
 
 fn load(path: &Path) -> Result<VisualStyle, String> {
+    if path.is_dir() {
+        return Ok(Project::load(path).map_err(|e| e.to_string())?.style);
+    }
     let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     VisualStyle::from_bytes(&data).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// Writes a style file, or saves into an existing project folder. Returns a
+/// line that says what was written.
+fn store(s: &VisualStyle, output: &Path) -> Result<String, String> {
+    if Project::exists(output) {
+        let rep = Project::new(s.clone())
+            .save(output)
+            .map_err(|e| e.to_string())?;
+        return Ok(format!(
+            "{}: {} files written, {} removed, {} unchanged",
+            output.display(),
+            rep.written.len(),
+            rep.removed.len(),
+            rep.unchanged
+        ));
+    }
+    let bytes = stamp(s, output).to_bytes();
+    std::fs::write(output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
+    Ok(format!(
+        "{}: {} bytes, unsigned",
+        output.display(),
+        bytes.len()
+    ))
+}
+
+/// A style whose INI names an image it does not have fails to load on XP.
+fn check_images(s: &VisualStyle) -> Result<(), String> {
+    let missing = s.missing_images().map_err(|e| e.to_string())?;
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "INI refers to missing images: {}",
+        missing.join(", ")
+    ))
 }
 
 /// Replaces bitmaps with RESOURCE_NAME.png files. Sizes must match; 24-bit
@@ -149,7 +200,9 @@ fn import_bitmaps(s: &mut VisualStyle, dir: &Path) -> Result<usize, String> {
             continue;
         }
         if old.bpp == 1 {
-            errors.push(format!("{name}: 1-bit masks (sizing templates) are not replaced"));
+            errors.push(format!(
+                "{name}: 1-bit masks (sizing templates) are not replaced"
+            ));
             continue;
         }
         // Only 32-bit parts have alpha; the rest use a transparent key color.
@@ -199,26 +252,6 @@ fn apply_ini(s: &mut VisualStyle, scheme: &str, file: &Path) -> Result<usize, St
     Ok(n / resources.len())
 }
 
-fn decode_png(bytes: &[u8]) -> Result<Dib, String> {
-    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
-    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = dec.read_info().map_err(|e| e.to_string())?;
-    let mut buf = vec![0; reader.output_buffer_size().ok_or("image too large")?];
-    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
-    let mut dib = Dib::new_rgba(info.width, info.height);
-    let px = &buf[..info.buffer_size()];
-    match info.color_type {
-        png::ColorType::Rgba => dib.rgba.copy_from_slice(px),
-        png::ColorType::Rgb => {
-            for (i, c) in px.chunks_exact(3).enumerate() {
-                dib.rgba[i * 4..i * 4 + 4].copy_from_slice(&[c[0], c[1], c[2], 255]);
-            }
-        }
-        _ => return Err("use an RGB or RGBA PNG".into()),
-    }
-    Ok(dib)
-}
-
 /// The style as written to disk: VERSION strings describe this theme.
 fn stamp(s: &VisualStyle, output: &Path) -> VisualStyle {
     let name = output
@@ -228,13 +261,12 @@ fn stamp(s: &VisualStyle, output: &Path) -> VisualStyle {
     themeloom_core::version::stamped(s, &name)
 }
 
+/// Always RGBA, so scripts can read every extracted bitmap the same way.
 fn write_png(path: &Path, dib: &Dib) -> Result<(), String> {
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), dib.width, dib.height);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut w = enc.write_header().map_err(|e| e.to_string())?;
-    w.write_image_data(&dib.rgba).map_err(|e| e.to_string())
+    let mut rgba = Dib::new_rgba(dib.width, dib.height);
+    rgba.rgba.clone_from(&dib.rgba);
+    let png = encode_png(&rgba)?;
+    std::fs::write(path, png).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn run(cli: Cli) -> Result<(), String> {
@@ -307,16 +339,32 @@ fn run(cli: Cli) -> Result<(), String> {
                 s.set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            std::fs::write(&output, stamp(&s, &output).to_bytes())
-                .map_err(|e| format!("{}: {e}", output.display()))?;
+            println!("{}", store(&s, &output)?);
             println!(
-                "{}: shifted hue by {:.0} degrees, {} bitmaps recolored ({} copied), {} INI values changed",
-                output.display(),
+                "shifted hue by {:.0} degrees, {} bitmaps recolored ({} copied), {} INI values changed",
                 hue_shift,
                 rep.bitmaps_changed,
                 rep.bitmaps_copied,
                 rep.ini_values_changed
             );
+        }
+        Cmd::Unpack { file, dir } => {
+            let used = std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some());
+            if used {
+                return Err(format!("{}: folder is not empty", dir.display()));
+            }
+            let rep = Project::new(load(&file)?)
+                .save(&dir)
+                .map_err(|e| e.to_string())?;
+            println!("{}: {} files written", dir.display(), rep.written.len());
+        }
+        Cmd::Build { dir, output } => {
+            let s = Project::load(&dir).map_err(|e| e.to_string())?.style;
+            check_images(&s)?;
+            if output.is_dir() {
+                return Err(format!("{}: is a folder", output.display()));
+            }
+            println!("{}", store(&s, &output)?);
         }
         Cmd::PatchUxtheme {
             input,
@@ -387,16 +435,8 @@ fn run(cli: Cli) -> Result<(), String> {
                 s.set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            let missing = s.missing_images().map_err(|e| e.to_string())?;
-            if !missing.is_empty() {
-                return Err(format!(
-                    "INI refers to missing images: {}",
-                    missing.join(", ")
-                ));
-            }
-            let bytes = stamp(&s, &output).to_bytes();
-            std::fs::write(&output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
-            println!("{}: {} bytes, unsigned", output.display(), bytes.len());
+            check_images(&s)?;
+            println!("{}", store(&s, &output)?);
         }
         Cmd::Repack {
             input,
@@ -407,9 +447,7 @@ fn run(cli: Cli) -> Result<(), String> {
             if let Some(n) = name {
                 s.set_display_name(&n);
             }
-            let bytes = stamp(&s, &output).to_bytes();
-            std::fs::write(&output, &bytes).map_err(|e| format!("{}: {e}", output.display()))?;
-            println!("{}: {} bytes, unsigned", output.display(), bytes.len());
+            println!("{}", store(&s, &output)?);
         }
         Cmd::Preview {
             file,

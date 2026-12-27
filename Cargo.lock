@@ -3717,8 +3717,8 @@ name = "themeloom-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
- "png",
  "themeloom-core",
+ "themeloom-project",
 ]
 
 [[package]]
@@ -3734,6 +3734,17 @@ name = "themeloom-pe"
 version = "0.1.0"
 dependencies = [
  "themeloom-testdata",
+]
+
+[[package]]
+name = "themeloom-project"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde",
+ "themeloom-core",
+ "themeloom-testdata",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

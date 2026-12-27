@@ -1,0 +1,18 @@
+[package]
+name = "themeloom-project"
+description = "Git-friendly project folders for Windows XP visual styles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+themeloom-core = { path = "../themeloom-core" }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+toml = "1"
+
+[dev-dependencies]
+themeloom-testdata = { path = "../themeloom-testdata" }
