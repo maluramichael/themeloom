@@ -32,7 +32,9 @@ The command line tool also recolors and previews the Explorer task pane (`shells
 
 The command line tool also exports complete themes with wallpaper, cursors, sounds and an installer.
 
-Not there yet: the Explorer task pane and the theme export in the app, logon screen.
+It can also [draw a new style](#generating-a-style) from a color, gloss, corner radius and glow.
+
+Not there yet: the Explorer task pane, the generator and the theme export in the app, logon screen.
 
 ## Theme projects in git
 
@@ -124,7 +126,28 @@ README.txt
 
 On XP, unpack the ZIP and start `install.cmd` as an administrator. It copies the files, adds an entry to Add or Remove Programs and opens the theme in Display Properties. The installer is plain text and leaves `uxtheme.dll` alone, so [XP has to be prepared once](#using-the-result-on-xp). The same version of Themeloom always writes the same ZIP for the same project, byte for byte.
 
-## Building a theme from scratch
+## Generating a style
+
+`generate` draws a complete style from a few parameters, without a base style. The result is a project folder you can go on editing:
+
+```sh
+themeloom generate mytheme --color "#c02040" --gloss 0.6 --radius 5 --glow 0.2 --dark
+themeloom build mytheme MyTheme.msstyles
+```
+
+| Option | Meaning |
+|---|---|
+| `--preset` | look to start from: `glass` (default), `flat` or `neon`; the other options change it |
+| `--color` | main color, everything else is derived from it |
+| `--gloss` | shine of the surfaces, 0 (flat) to 1 (glass) |
+| `--radius` | corner radius of windows in pixels, 0 to 12 |
+| `--glow` | light around active parts, 0 to 1 |
+| `--dark`, `--light` | light text on dark windows, or the other way round |
+| `--name` | name of the style, otherwise the name of the folder |
+
+It covers windows, taskbar, start menu and all common controls in XP's three font sizes. Text keeps a contrast of at least 4.5:1 whatever the color. The same parameters always give the same files. Generated styles have no `shellstyle.dll` yet, and they have not been tried on a real XP machine so far.
+
+## Building on another style
 
 `compose` takes a base style, optionally shifts its hue, then swaps in your own bitmaps (PNG files named after the resource, at the original size) and sets INI values in every size of a color scheme. [themes/neonloom](themes/neonloom) is a full example: a Python script draws new window chrome, round caption buttons, a slanted start button, taskbar, tray and a dark start menu on top of Royale.
 

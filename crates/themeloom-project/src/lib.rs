@@ -15,6 +15,7 @@
 
 mod desktop;
 mod files;
+mod generate;
 mod image;
 mod manifest;
 mod package;
@@ -28,6 +29,7 @@ use std::path::{Path, PathBuf};
 
 pub use desktop::{Desktop, DesktopTable, Position, CURSORS};
 pub use files::ExportReport;
+pub use generate::{Look, MAX_RADIUS};
 pub use image::{decode_png, encode_png, fit_depth};
 use manifest::{is_file_safe, DEFAULT_MIN_DEPTH};
 pub use manifest::{IniFile, Key, Manifest, RawResource, Scheme, FORMAT};
@@ -161,24 +163,7 @@ impl Project {
             style.set_bitmap(&name, &dib);
         }
 
-        put_name_lists(&mut style, &m);
-        for (id, text) in &m.strings {
-            let id = parse_string_id(id).map_err(at(&toml_path))?;
-            style.set_string(id, text);
-        }
-        apply_names(&mut style, &m).map_err(at(&toml_path))?;
-        let version = parse_version(&m.version)
-            .ok_or_else(|| at(&toml_path)(format!("{:?} is not a version number", m.version)))?;
-        style.set_version_info(&VersionInfo::new(version));
-        style = stamped(&style, "");
-
-        let strings = ResId::Id(rt::STRING);
-        for r in &mut style.resources.resources {
-            r.lang = match &r.kind {
-                k if *k == strings => m.string_language.unwrap_or(m.language),
-                _ => m.language,
-            };
-        }
+        let mut style = finish_style(style, &m).map_err(at(&toml_path))?;
         load_raw(dir, &m.resource, &mut style.resources)?;
         style.variants().map_err(at(&toml_path))?;
         let shell = shell::load_all(dir, &style.color_names())?;
@@ -412,6 +397,28 @@ fn raw_entries(raw: &[Resource]) -> Vec<RawResource> {
             }
         })
         .collect()
+}
+
+/// Adds everything that follows from the manifest: name lists, strings, names
+/// and version info.
+fn finish_style(mut style: VisualStyle, m: &Manifest) -> Result<VisualStyle, String> {
+    put_name_lists(&mut style, m);
+    for (id, text) in &m.strings {
+        style.set_string(parse_string_id(id)?, text);
+    }
+    apply_names(&mut style, m)?;
+    let version = parse_version(&m.version)
+        .ok_or_else(|| format!("{:?} is not a version number", m.version))?;
+    style.set_version_info(&VersionInfo::new(version));
+    style = stamped(&style, "");
+    let strings = ResId::Id(rt::STRING);
+    for r in &mut style.resources.resources {
+        r.lang = match &r.kind {
+            k if *k == strings => m.string_language.unwrap_or(m.language),
+            _ => m.language,
+        };
+    }
+    Ok(style)
 }
 
 /// The lists `packthem` derives from `THEMES_INI`: which INI belongs to which

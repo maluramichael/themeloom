@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use themeloom_core::color::{hue_delta, Adjust};
+use themeloom_core::color::{hue_delta, Adjust, Rgb};
 use themeloom_core::{Dib, ShellReport, ShellStyle, VisualStyle};
-use themeloom_project::{decode_png, encode_png, Project};
+use themeloom_project::{decode_png, encode_png, Look, Project};
 
 #[derive(Parser)]
 #[command(
@@ -32,6 +32,36 @@ enum Cmd {
         file: PathBuf,
         /// New or empty folder
         dir: PathBuf,
+    },
+    /// Draw a new style from a few parameters and write it as a project
+    /// folder. No base style is needed
+    Generate {
+        /// New or empty folder
+        dir: PathBuf,
+        /// Look to start from; the options below change it
+        #[arg(long, default_value = "glass", value_parser = Look::PRESETS)]
+        preset: String,
+        /// Main color, e.g. "#2670d6"
+        #[arg(long, value_parser = parse_color)]
+        color: Option<Rgb>,
+        /// Shine of the surfaces, 0 (flat) to 1 (glass)
+        #[arg(long)]
+        gloss: Option<f32>,
+        /// Corner radius of windows in pixels, 0 to 12
+        #[arg(long)]
+        radius: Option<f32>,
+        /// Light around active parts, 0 to 1
+        #[arg(long)]
+        glow: Option<f32>,
+        /// Light text on dark windows
+        #[arg(long, conflicts_with = "light")]
+        dark: bool,
+        /// Dark text on light windows
+        #[arg(long)]
+        light: bool,
+        /// Name of the style; the name of the folder if left out
+        #[arg(long)]
+        name: Option<String>,
     },
     /// Build an unsigned style from a project folder
     Build { dir: PathBuf, output: PathBuf },
@@ -134,6 +164,17 @@ enum Cmd {
         #[arg(long, default_value_t = 700)]
         height: u32,
     },
+}
+
+fn parse_color(text: &str) -> Result<Rgb, String> {
+    Rgb::parse_hex(text).ok_or_else(|| "expected a color like #2670d6".into())
+}
+
+fn need_empty(dir: &Path) -> Result<(), String> {
+    if std::fs::read_dir(dir).is_ok_and(|mut d| d.next().is_some()) {
+        return Err(format!("{}: folder is not empty", dir.display()));
+    }
+    Ok(())
 }
 
 fn load(path: &Path) -> Result<Project, String> {
@@ -379,12 +420,42 @@ fn run(cli: Cli) -> Result<(), String> {
             print_shell(shell);
         }
         Cmd::Unpack { file, dir } => {
-            let used = std::fs::read_dir(&dir).is_ok_and(|mut d| d.next().is_some());
-            if used {
-                return Err(format!("{}: folder is not empty", dir.display()));
-            }
+            need_empty(&dir)?;
             let rep = load(&file)?.save(&dir).map_err(|e| e.to_string())?;
             println!("{}: {} files written", dir.display(), rep.written.len());
+        }
+        Cmd::Generate {
+            dir,
+            preset,
+            color,
+            gloss,
+            radius,
+            glow,
+            dark,
+            light,
+            name,
+        } => {
+            need_empty(&dir)?;
+            let base = Look::preset(&preset).ok_or("unknown preset")?;
+            let look = Look {
+                color: color.unwrap_or(base.color),
+                gloss: gloss.unwrap_or(base.gloss),
+                radius: radius.unwrap_or(base.radius),
+                glow: glow.unwrap_or(base.glow),
+                dark: (base.dark || dark) && !light,
+            };
+            let name = name.unwrap_or_else(|| {
+                let path = std::path::absolute(&dir).unwrap_or(dir.clone());
+                let folder = path.file_name().unwrap_or_default();
+                folder.to_string_lossy().into_owned()
+            });
+            let p = Project::generate(&name, &look)?;
+            let rep = p.save(&dir).map_err(|e| e.to_string())?;
+            println!(
+                "{}: style \"{name}\", {} files written",
+                dir.display(),
+                rep.written.len()
+            );
         }
         Cmd::Build { dir, output } => {
             let p = Project::load(&dir).map_err(|e| e.to_string())?;

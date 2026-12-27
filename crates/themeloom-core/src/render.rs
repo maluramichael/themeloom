@@ -1131,6 +1131,12 @@ impl<'a> Renderer<'a> {
         );
     }
 
+    fn tab_color(&self, state: &str) -> Rgb {
+        self.theme
+            .color("Tab.TabItem", state, "TextColor")
+            .unwrap_or_else(|| self.theme.sys_color("WindowText", Rgb(0, 0, 0)))
+    }
+
     fn dialog_body(&mut self, client: Rect, labels: &Labels) {
         let pad = 10;
         // Tabs with a pane.
@@ -1168,7 +1174,9 @@ impl<'a> Renderer<'a> {
                     if selected { 3 } else { 1 },
                     r,
                 );
-                self.text(r, name, Font::tahoma(), Rgb(0, 0, 0), None, Align::Center);
+                let state = if selected { "selected" } else { "normal" };
+                let color = self.tab_color(state);
+                self.text(r, name, Font::tahoma(), color, None, Align::Center);
                 tx += tw - 2;
             }
             // Pane content.
@@ -1433,7 +1441,8 @@ impl<'a> Renderer<'a> {
                 Rect::new(tx, y + 1, 72, tab_h)
             };
             self.part("Tab.TabItem", state, index, r);
-            self.text(r, name, Font::tahoma(), label_color, None, Align::Center);
+            let color = self.tab_color(state);
+            self.text(r, name, Font::tahoma(), color, None, Align::Center);
             tx += 72;
         }
     }
@@ -1621,7 +1630,7 @@ impl<'a> Renderer<'a> {
         let arrow = Rect::new(item.x + item.w - aw - 4, item.y, aw, item.h);
         self.part("StartPanel.MoreProgramsArrow", "hot", 1, arrow);
         let font = self.font("StartPanel.MorePrograms", "", "MenuFont");
-        let color = self.theme.sys_color("HilightText", Rgb(255, 255, 255));
+        let color = self.theme.sys_color("HighlightText", Rgb(255, 255, 255));
         self.text(
             Rect::new(item.x, item.y, (arrow.x - item.x - 6).max(0), item.h),
             &labels.all_programs,
