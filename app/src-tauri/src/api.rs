@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use themeloom_core::color::{hue_delta, Adjust, Rgb};
 use themeloom_core::render::Theme;
-use themeloom_core::{Dib, VisualStyle};
+use themeloom_core::{Dib, ShellReport, VisualStyle};
 
 use crate::scene::{self, data_url, png_bytes, RenderArg};
 use crate::session::{Kind, Session};
@@ -432,15 +432,16 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             let base = s.current().ok_or("no style open")?.clone();
             let adjust = adjust_for(&base.style, &a)?;
             let mut preview = base;
-            let (rep, shell) = preview.recolor_scheme(&a.scheme, &adjust)?;
-            let shell = shell.unwrap_or_default();
+            let rep = preview.recolor_scheme(&a.scheme, &adjust)?;
+            let (shell, logon) = (rep.shell.unwrap_or_default(), rep.logon.unwrap_or_default());
+            let ui = |r: &ShellReport| r.ui_values_changed + r.strings_changed;
             s.set_preview(preview);
             Ok(json!({
                 "summary": summary(&s),
                 "shift": adjust.hue_shift,
-                "sourceHue": rep.source_hue,
-                "bitmapsChanged": rep.bitmaps_changed + shell.bitmaps_changed,
-                "valuesChanged": rep.ini_values_changed + shell.ui_values_changed + shell.strings_changed,
+                "sourceHue": rep.style.source_hue,
+                "bitmapsChanged": rep.style.bitmaps_changed + shell.bitmaps_changed + logon.bitmaps_changed,
+                "valuesChanged": rep.style.ini_values_changed + ui(&shell) + ui(&logon),
             }))
         }
         "commit_preview" => {

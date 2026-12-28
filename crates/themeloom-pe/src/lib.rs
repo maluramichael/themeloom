@@ -4,12 +4,13 @@
 //! DLLs that contain no code, only a resource section. This crate parses the
 //! resource tree of any PE image and writes new resource-only DLLs from scratch,
 //! so themes can be built on any operating system without a Windows toolchain.
+//! [`replace_resources`] changes the resources of an existing program instead.
 
 mod read;
 mod write;
 
 pub use read::{read_image_info, read_resources, ImageInfo};
-pub use write::{write_resource_dll, WriteOptions};
+pub use write::{replace_resources, write_resource_dll, WriteOptions};
 
 use std::cmp::Ordering;
 use std::fmt;

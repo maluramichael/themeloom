@@ -1,12 +1,13 @@
 //! Styles as they lie on XP: `Luna.msstyles` with the Explorer bar of each
-//! color scheme in `Shell\<Scheme>\shellstyle.dll` next to it.
+//! color scheme in `Shell\<Scheme>\shellstyle.dll` next to it. A logon screen
+//! lies there as `logonui.exe`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use themeloom_core::shellstyle::FILE_NAME;
 use themeloom_core::version::stamped;
-use themeloom_core::{ShellStyle, VisualStyle};
+use themeloom_core::{logonui, LogonUi, ShellStyle, VisualStyle};
 
 use crate::{at, Project, Res};
 
@@ -18,13 +19,15 @@ pub struct ExportReport {
     /// Size of the style file.
     pub bytes: usize,
     pub shellstyles: Vec<PathBuf>,
-    /// Another style in the output folder. The `Shell` folder belongs to it,
-    /// so no Explorer bar was written.
+    pub logonui: Option<PathBuf>,
+    /// Another style in the output folder. The `Shell` folder and the logon
+    /// screen belong to it, so neither was written.
     pub shell_taken_by: Option<PathBuf>,
 }
 
 impl Project {
-    /// Opens a project folder, or a style file with its Explorer bars.
+    /// Opens a project folder, or a style file with its Explorer bars and
+    /// logon screen.
     pub fn open(path: &Path) -> Res<Self> {
         if path.is_dir() {
             return Self::load(path);
@@ -42,6 +45,9 @@ impl Project {
                 let s = ShellStyle::from_bytes(&data).map_err(at(&file))?;
                 p.shell.insert(scheme, s);
             }
+        }
+        if let Some(file) = entry(&folder_of(path), logonui::FILE_NAME) {
+            p.read_logon_screen(&file)?;
         }
         Ok(p)
     }
@@ -62,6 +68,13 @@ impl Project {
         (style, shells)
     }
 
+    /// The logon screen as it goes into a file.
+    pub(crate) fn logon_file(&self) -> Result<Option<Vec<u8>>, String> {
+        let name = self.style.display_name().unwrap_or_default();
+        let data = self.logon.as_ref().map(|l| l.to_bytes(&name));
+        data.transpose().map_err(|e| e.to_string())
+    }
+
     /// A style whose INI names an image it does not have fails to load on XP.
     pub fn check_images(&self) -> Result<(), String> {
         let missing = self.style.missing_images().map_err(|e| e.to_string())?;
@@ -74,20 +87,30 @@ impl Project {
         ))
     }
 
-    /// Writes an unsigned style file and its Explorer bars.
+    /// Writes an unsigned style file, its Explorer bars and its logon screen.
+    /// Somebody's own `logonui.exe` in the folder is never replaced.
     pub fn export(&self, output: &Path) -> Res<ExportReport> {
         let name = output.file_name().unwrap_or_default().to_string_lossy();
         let (style, shells) = self.stamped_files(&name);
+        let logon = self.logon_file().map_err(at(output))?;
+        let shell_taken_by = match shells.is_empty() && logon.is_none() {
+            true => None,
+            false => other_style(output),
+        };
+        let logon_file = folder_of(output).join(logonui::FILE_NAME);
+        let logon = logon.filter(|_| shell_taken_by.is_none());
+        if logon.is_some() && fs::read(&logon_file).is_ok_and(|d| !LogonUi::is_ours(&d)) {
+            return Err(at(&logon_file)(
+                "not made by Themeloom, choose another folder for the output",
+            ));
+        }
         let bytes = style.to_bytes();
         write_file(output, &bytes)?;
         let mut rep = ExportReport {
             bytes: bytes.len(),
+            shell_taken_by,
             ..Default::default()
         };
-        if shells.is_empty() {
-            return Ok(rep);
-        }
-        rep.shell_taken_by = other_style(output);
         if rep.shell_taken_by.is_some() {
             return Ok(rep);
         }
@@ -97,6 +120,10 @@ impl Project {
             fs::create_dir_all(&dir).map_err(at(&dir))?;
             write_file(&file, &shell.to_bytes())?;
             rep.shellstyles.push(file);
+        }
+        if let Some(data) = logon {
+            write_file(&logon_file, &data)?;
+            rep.logonui = Some(logon_file);
         }
         Ok(rep)
     }

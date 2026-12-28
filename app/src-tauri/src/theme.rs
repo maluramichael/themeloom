@@ -62,6 +62,7 @@ pub fn regenerate(base: &Project, a: GenerateArg) -> Res<Project> {
     let name = base.style.display_name().unwrap_or_default();
     let mut doc = generate(GenerateArg { name, ..a })?;
     doc.desktop.clone_from(&base.desktop);
+    doc.logon.clone_from(&base.logon);
     Ok(doc)
 }
 

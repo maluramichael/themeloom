@@ -19,19 +19,22 @@ pub struct ImageInfo {
     pub overlay_len: usize,
 }
 
-struct Section {
-    va: u32,
-    vsize: u32,
-    raw_ptr: u32,
-    raw_size: u32,
+pub(crate) struct Section {
+    pub va: u32,
+    pub vsize: u32,
+    pub raw_ptr: u32,
+    pub raw_size: u32,
 }
 
-struct Image<'a> {
+pub(crate) struct Image<'a> {
     data: &'a [u8],
-    sections: Vec<Section>,
-    rsrc_rva: u32,
+    pub sections: Vec<Section>,
+    pub rsrc_rva: u32,
     rsrc_size: u32,
-    info: ImageInfo,
+    /// File offsets of the optional header and the section table.
+    pub optional_header: usize,
+    pub section_table: usize,
+    pub info: ImageInfo,
 }
 
 fn u16_at(d: &[u8], off: usize, what: &'static str) -> Result<u16, PeError> {
@@ -53,7 +56,7 @@ fn u64_at(d: &[u8], off: usize, what: &'static str) -> Result<u64, PeError> {
 }
 
 impl<'a> Image<'a> {
-    fn parse(data: &'a [u8]) -> Result<Self, PeError> {
+    pub fn parse(data: &'a [u8]) -> Result<Self, PeError> {
         if data.len() < 0x40 || &data[0..2] != b"MZ" {
             return Err(PeError::NotPe("missing MZ header"));
         }
@@ -128,6 +131,8 @@ impl<'a> Image<'a> {
             sections,
             rsrc_rva,
             rsrc_size,
+            optional_header: opt,
+            section_table: sh,
             info: ImageInfo {
                 machine,
                 characteristics,

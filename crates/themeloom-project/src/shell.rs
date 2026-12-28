@@ -102,7 +102,7 @@ pub(crate) fn load_all(dir: &Path, schemes: &[String]) -> Res<BTreeMap<String, S
             .iter()
             .find(|s| s.to_uppercase() == name)
             .ok_or_else(|| at(&path)("theme.toml has no color scheme with this id"))?;
-        out.insert(id.clone(), load(&path)?);
+        out.insert(id.clone(), load(&path, SHELL_FILE)?);
     }
     Ok(out)
 }
@@ -126,7 +126,7 @@ pub(crate) fn save_all(
             .get(&key)
             .cloned()
             .unwrap_or_else(|| dir.join(SHELL_DIR).join(scheme));
-        save(&path, shell, rep)?;
+        save(&path, SHELL_FILE, shell, rep)?;
         kept.insert(key);
     }
     for (key, path) in on_disk {
@@ -137,8 +137,9 @@ pub(crate) fn save_all(
     Ok(())
 }
 
-fn load(dir: &Path) -> Res<ShellStyle> {
-    let toml_path = dir.join(SHELL_FILE);
+/// `file` is the name of the manifest.
+pub(crate) fn load(dir: &Path, file: &str) -> Res<ShellStyle> {
+    let toml_path = dir.join(file);
     let m = read_shell_manifest(&toml_path)?;
     let mut set = ResourceSet::new();
 
@@ -176,8 +177,8 @@ fn load(dir: &Path) -> Res<ShellStyle> {
     Ok(shell)
 }
 
-fn save(dir: &Path, shell: &ShellStyle, rep: &mut SaveReport) -> Res<()> {
-    let toml_path = dir.join(SHELL_FILE);
+pub(crate) fn save(dir: &Path, file: &str, shell: &ShellStyle, rep: &mut SaveReport) -> Res<()> {
+    let toml_path = dir.join(file);
     let old = match toml_path.is_file() {
         true => Some(read_shell_manifest(&toml_path)?),
         false => None,

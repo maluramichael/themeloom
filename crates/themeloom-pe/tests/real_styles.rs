@@ -2,7 +2,10 @@
 //! never part of the repository, so these tests are ignored by default; see
 //! `themeloom-testdata` for where the files go.
 
-use themeloom_pe::{read_image_info, read_resources, write_resource_dll, WriteOptions};
+use themeloom_pe::{
+    pe_checksum, read_image_info, read_resources, replace_resources, write_resource_dll,
+    WriteOptions,
+};
 use themeloom_testdata::fixture;
 
 fn roundtrip(name: &str) {
@@ -52,8 +55,21 @@ fn luna_shellstyle_roundtrip() {
 
 #[test]
 #[ignore = "needs fixture logonui-5512.exe"]
-fn logonui_resources_readable() {
+fn logonui_keeps_its_code_when_resources_change() {
     let orig = fixture("logonui-5512.exe");
     let set = read_resources(&orig).unwrap();
-    assert!(!set.is_empty());
+    let mut bigger = set.clone();
+    bigger.put(10u16, 1u16, 1033, vec![7; 500_000]);
+    for set in [&set, &bigger] {
+        let new = replace_resources(&orig, set).unwrap();
+        assert_eq!(read_resources(&new).unwrap().sorted(), set.sorted());
+        let (a, b) = (
+            read_image_info(&orig).unwrap(),
+            read_image_info(&new).unwrap(),
+        );
+        assert_eq!((a.entry_point, a.timestamp), (b.entry_point, b.timestamp));
+        assert_eq!(b.checksum, pe_checksum(&new, b.checksum_offset));
+        // .text and .data, up to where .rsrc starts in the file.
+        assert!(orig[0x400..0x2ce00] == new[0x400..0x2ce00]);
+    }
 }

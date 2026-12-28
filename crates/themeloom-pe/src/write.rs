@@ -1,4 +1,5 @@
-use crate::{pe_checksum, ResId, Resource, ResourceSet};
+use crate::read::Image;
+use crate::{pe_checksum, PeError, ResId, Resource, ResourceSet};
 
 /// Options for [`write_resource_dll`]. The defaults match the layout of the
 /// visual styles Microsoft shipped with Windows XP.
@@ -324,6 +325,74 @@ pub fn write_resource_dll(set: &ResourceSet, opts: &WriteOptions) -> Vec<u8> {
     b
 }
 
+/// Copy of a 32-bit program or DLL with `set` as its resources. Code, data and
+/// all other headers stay byte for byte. A signature at the end is dropped, it
+/// would no longer be valid.
+///
+/// The resources have to be the last section, so that it can grow without
+/// moving anything the code refers to.
+pub fn replace_resources(data: &[u8], set: &ResourceSet) -> Result<Vec<u8>, PeError> {
+    let bad = |why: &str| PeError::Malformed(why.into());
+    let img = Image::parse(data)?;
+    if img.info.is_pe32_plus {
+        return Err(bad("only 32-bit images are supported"));
+    }
+    let index = img
+        .sections
+        .iter()
+        .position(|s| s.va == img.rsrc_rva && img.rsrc_rva != 0)
+        .ok_or_else(|| bad("the resources have no section of their own"))?;
+    let old = &img.sections[index];
+    let others = img.sections.iter().enumerate().filter(|(i, _)| *i != index);
+    if others
+        .into_iter()
+        .any(|(_, s)| s.va > old.va || s.raw_ptr > old.raw_ptr)
+    {
+        return Err(bad("the resources are not the last section"));
+    }
+    let opt = img.optional_header;
+    let field = |at: usize| {
+        let b = data.get(at..at + 4).ok_or(PeError::Truncated("header"))?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let alignment = |at: usize| match field(at)? as usize {
+        a if a.is_power_of_two() => Ok(a),
+        _ => Err(bad("section alignment is not a power of two")),
+    };
+    let (sa, fa) = (alignment(opt + 32)?, alignment(opt + 36)?);
+
+    let rsrc = build_rsrc(set, old.va);
+    let raw = align(rsrc.len(), fa);
+    let start = old.raw_ptr as usize;
+    let mut out = data
+        .get(..start)
+        .ok_or(PeError::Truncated("sections"))?
+        .to_vec();
+    out.extend_from_slice(&rsrc);
+    out.resize(start + raw, 0);
+
+    let initialized = field(opt + 8)?
+        .wrapping_sub(old.raw_size)
+        .wrapping_add(raw as u32);
+    put32(&mut out, opt + 8, initialized);
+    let size_of_image = align(old.va as usize + rsrc.len(), sa);
+    put32(&mut out, opt + 56, size_of_image as u32);
+    let directories = opt + 96;
+    put32(&mut out, directories + 20, rsrc.len() as u32);
+    if field(opt + 92)? > 4 {
+        // Certificate table: a file offset behind the last section.
+        put32(&mut out, directories + 32, 0);
+        put32(&mut out, directories + 36, 0);
+    }
+    let section = img.section_table + 40 * index;
+    put32(&mut out, section + 8, rsrc.len() as u32);
+    put32(&mut out, section + 16, raw as u32);
+
+    let sum = pe_checksum(&out, img.info.checksum_offset);
+    put32(&mut out, img.info.checksum_offset, sum);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -379,6 +448,48 @@ mod tests {
     fn empty_set_still_produces_valid_image() {
         let dll = write_resource_dll(&ResourceSet::new(), &WriteOptions::default());
         assert!(read_resources(&dll).unwrap().is_empty());
+    }
+
+    /// Resources as the only section, the way `WriteOptions` leaves them.
+    fn program() -> Vec<u8> {
+        let opts = WriteOptions {
+            with_reloc: false,
+            ..Default::default()
+        };
+        write_resource_dll(&sample(), &opts)
+    }
+
+    #[test]
+    fn resources_of_an_image_can_be_replaced() {
+        let old = program();
+        let mut set = sample();
+        set.put(2u16, 7u16, 0, vec![5; 9000]);
+        let new = replace_resources(&old, &set).unwrap();
+        // The same as writing the file with them in the first place.
+        let opts = WriteOptions {
+            with_reloc: false,
+            ..Default::default()
+        };
+        assert!(new == write_resource_dll(&set, &opts));
+        assert!(replace_resources(&new, &sample()).unwrap() == old);
+    }
+
+    #[test]
+    fn a_signature_is_dropped_and_other_layouts_are_refused() {
+        let old = program();
+        let mut signed = old.clone();
+        let certificates = E_LFANEW + 24 + 96 + 32;
+        put32(&mut signed, certificates, old.len() as u32);
+        put32(&mut signed, certificates + 4, 8);
+        signed.extend([1; 8]);
+        assert!(replace_resources(&signed, &sample()).unwrap() == old);
+
+        let with_reloc = write_resource_dll(&sample(), &WriteOptions::default());
+        assert!(replace_resources(&with_reloc, &sample()).is_err());
+        assert!(replace_resources(b"MZ", &sample()).is_err());
+        for len in [0x40, 0x90, 0x150, 0x1a0] {
+            assert!(replace_resources(&old[..len], &sample()).is_err(), "{len}");
+        }
     }
 
     #[test]

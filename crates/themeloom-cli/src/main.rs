@@ -5,8 +5,9 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use themeloom_core::color::{hue_delta, Adjust, Rgb};
-use themeloom_core::{Dib, ShellReport, ShellStyle, VisualStyle};
-use themeloom_project::{decode_png, encode_png, Look, Project};
+use themeloom_core::version::format_version;
+use themeloom_core::{Dib, ShellStyle, VisualStyle};
+use themeloom_project::{decode_png, encode_png, Look, Project, Recolored};
 
 #[derive(Parser)]
 #[command(
@@ -15,7 +16,8 @@ use themeloom_project::{decode_png, encode_png, Look, Project};
     about = "Build and edit Windows XP visual styles",
     after_help = "Every command that reads a style also takes a project folder made by `unpack`.\n\
         The Explorer bar of a color scheme is read from and written to\n\
-        Shell/<Scheme>/shellstyle.dll next to the style file."
+        Shell/<Scheme>/shellstyle.dll next to the style file, a logon screen\n\
+        from and to logonui.exe."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -65,8 +67,15 @@ enum Cmd {
     },
     /// Build an unsigned style from a project folder
     Build { dir: PathBuf, output: PathBuf },
-    /// Export a theme for XP: .theme file, style, Explorer bars, wallpaper,
-    /// cursors and sounds, with an installer
+    /// Add the logon screen of a logonui.exe to a project folder, to edit,
+    /// recolor and export it with the style
+    Logon {
+        project: PathBuf,
+        /// logonui.exe from C:\\WINDOWS\\system32 of the XP it is meant for
+        logonui: PathBuf,
+    },
+    /// Export a theme for XP: .theme file, style, Explorer bars, logon screen,
+    /// wallpaper, cursors and sounds, with an installer
     Export {
         project: PathBuf,
         /// New or empty folder, or a file ending in .zip
@@ -199,9 +208,12 @@ fn store(p: &Project, output: &Path) -> Result<String, String> {
     for file in &rep.shellstyles {
         text += &format!("\n{}: Explorer bar", file.display());
     }
+    if let Some(file) = &rep.logonui {
+        text += &format!("\n{}: logon screen", file.display());
+    }
     if let Some(other) = &rep.shell_taken_by {
         text += &format!(
-            "\nExplorer bar not written: the Shell folder there belongs to {}. \
+            "\nExplorer bar and logon screen not written: the folder belongs to {}. \
              Give the output a folder of its own",
             other.display()
         );
@@ -224,10 +236,11 @@ fn load_shell(path: &Path, scheme: &str) -> Result<ShellStyle, String> {
         .ok_or_else(|| format!("no Explorer bar (shellstyle.dll) for color scheme {scheme}"))
 }
 
-fn print_shell(rep: Option<ShellReport>) {
-    if let Some(r) = rep {
+fn print_parts(rep: &Recolored) {
+    for (what, r) in [("Explorer bar", &rep.shell), ("Logon screen", &rep.logon)] {
+        let Some(r) = r else { continue };
         println!(
-            "Explorer bar: {} bitmaps recolored, {} UIFILE values and {} strings changed",
+            "{what}: {} bitmaps recolored, {} UIFILE values and {} strings changed",
             r.bitmaps_changed, r.ui_values_changed, r.strings_changed
         );
     }
@@ -351,6 +364,13 @@ fn run(cli: Cli) -> Result<(), String> {
                 let schemes: Vec<&str> = p.shell.keys().map(String::as_str).collect();
                 println!("Explorer:  {}", schemes.join(", "));
             }
+            if let Some(l) = &p.logon {
+                let version = l.version_info().map(|i| i.fixed.file_version);
+                println!(
+                    "Logon:     logonui.exe {}",
+                    format_version(version.unwrap_or_default())
+                );
+            }
             let missing = s.missing_images().map_err(|e| e.to_string())?;
             if !missing.is_empty() {
                 println!("Missing:   {}", missing.join(", "));
@@ -388,7 +408,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 focus_width: band,
                 ..Default::default()
             };
-            let (rep, shell) = p.recolor_scheme(&scheme, &adjust)?;
+            let rep = p.recolor_scheme(&scheme, &adjust)?;
             if let Some(n) = name {
                 p.style.set_display_name(&n);
             }
@@ -401,11 +421,11 @@ fn run(cli: Cli) -> Result<(), String> {
             println!(
                 "shifted hue by {:.0} degrees, {} bitmaps recolored ({} copied), {} INI values changed",
                 hue_shift,
-                rep.bitmaps_changed,
-                rep.bitmaps_copied,
-                rep.ini_values_changed
+                rep.style.bitmaps_changed,
+                rep.style.bitmaps_copied,
+                rep.style.ini_values_changed
             );
-            print_shell(shell);
+            print_parts(&rep);
         }
         Cmd::Unpack { file, dir } => {
             need_empty(&dir)?;
@@ -452,6 +472,11 @@ fn run(cli: Cli) -> Result<(), String> {
                 return Err(format!("{}: is a folder", output.display()));
             }
             println!("{}", store(&p, &output)?);
+        }
+        Cmd::Logon { project, logonui } => {
+            let mut p = Project::load(&project).map_err(|e| e.to_string())?;
+            p.read_logon_screen(&logonui).map_err(|e| e.to_string())?;
+            println!("{}", store(&p, &project)?);
         }
         Cmd::Export { project, output } => {
             let p = load(&project)?;
@@ -510,12 +535,12 @@ fn run(cli: Cli) -> Result<(), String> {
                     focus_hue: Some(src),
                     ..Default::default()
                 };
-                let (rep, shell) = p.recolor_scheme(&scheme, &adjust)?;
+                let rep = p.recolor_scheme(&scheme, &adjust)?;
                 println!(
                     "recolored: {} bitmaps, {} INI values",
-                    rep.bitmaps_changed, rep.ini_values_changed
+                    rep.style.bitmaps_changed, rep.style.ini_values_changed
                 );
-                print_shell(shell);
+                print_parts(&rep);
             }
             let s = &mut p.style;
             if let Some(dir) = bitmaps {

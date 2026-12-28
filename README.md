@@ -21,6 +21,7 @@ Early, but the app covers the way from an empty start page to a theme you can in
 - Inspector for every section: colors, margins, images, flags, with inherited values shown.
 - Recolor the whole style with a hue wheel and presets, previewed live before you apply it.
 - Replace or export single bitmaps, undo/redo.
+- The [logon screen](#logon-screen) of your own XP as part of a project, on the command line.
 - Export a [complete theme](#complete-themes) as a folder or ZIP, with wallpaper, cursors, sounds and an installer for XP.
 
 | Inspector | Common controls | Bitmaps |
@@ -37,7 +38,7 @@ A style recolored to violet, running on a real Windows XP SP3 machine:
 
 The [command line tool](#building) does the same without a window.
 
-Not there yet: the logon screen. Desktop icons and the screen saver of a theme can only be set in the project folder, not in the app.
+Not there yet: a preview and an editor for the logon screen. Desktop icons and the screen saver of a theme can only be set in the project folder, not in the app.
 
 ## Theme projects in git
 
@@ -54,6 +55,7 @@ themeloom build mytheme MyTheme.msstyles
 | `ini/*.ini` | colors, margins and image references per scheme and size, as UTF-8 |
 | `bitmaps/*.png` | every image, indexed, RGB or RGBA like the bitmap in the style |
 | `resources/` | anything Themeloom does not interpret, byte for byte (only if there is any) |
+| `logonui/` | the [logon screen](#logon-screen), if the project has one |
 | `desktop/` | wallpaper, cursors, sounds, icons and screen saver, see [Complete themes](#complete-themes) |
 | `shellstyle/<Scheme>/` | the Explorer bar of a color scheme: `shellstyle.toml`, layout and colors in `uifile/*.txt`, its own `bitmaps/` and `resources/` |
 
@@ -84,6 +86,20 @@ themeloom preview Violet/Violet.msstyles pane.png --scene explorerbar
 ```
 
 `preview --scene explorerbar` also takes a `shellstyle.dll` directly.
+
+## Logon screen
+
+XP's welcome screen with the user pictures is a program, `logonui.exe`. Themeloom can put its images, colors, layout and texts into a project. Because the program is Microsoft's, you need the file from your own XP (`C:\WINDOWS\system32\logonui.exe`):
+
+```sh
+themeloom logon mytheme logonui.exe
+```
+
+The project then has a folder `logonui/` with `uifile/1000.txt` (rules and layout), `bitmaps/` and the texts in `logonui.toml`. `recolor` changes it together with the first color scheme, `build` writes a `logonui.exe` next to the style, and `export` puts it into the theme. The app keeps and recolors the logon screen of a project, but cannot show it yet.
+
+Nothing in `system32` is replaced. An exported theme brings `logon.cmd`, which points the registry value `UIHost` to the copy and back again; the installer asks before it does that. This was worked out from the code of XP SP3 and has not been tried on a real machine yet: [docs/logonui.md](docs/logonui.md).
+
+A project or theme with a logon screen contains Microsoft's program, so keep it to yourself.
 
 ## Complete themes
 
@@ -122,6 +138,7 @@ MyTheme.theme
 MyTheme/MyTheme.msstyles
 MyTheme/Shell/NormalColor/shellstyle.dll
 MyTheme/Wallpaper, Cursors, Sounds, Icons, ScreenSaver
+MyTheme/logonui.exe, logon.cmd
 MyTheme/MyTheme.inf, uninstall.cmd
 install.cmd
 README.txt

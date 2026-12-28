@@ -1,6 +1,6 @@
 //! A finished theme for XP: `.theme`, style, Explorer bars, wallpaper, cursors
 //! and sounds in the layout of `C:\WINDOWS\Resources\Themes`, together with an
-//! installer made of two plain text files.
+//! installer made of plain text files.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -15,6 +15,7 @@ use crate::manifest::is_file_safe;
 use crate::{at, zip, Project, Res, MANIFEST_FILE};
 
 const THEMES_DIR: &str = r"Resources\Themes";
+const WINLOGON_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
 /// Themes that come with XP. A theme of the same name would replace them.
@@ -108,6 +109,13 @@ impl Project {
             p.add(path, shell.to_bytes())?;
         }
 
+        let logon = self.logon_file()?;
+        let has_logon = logon.is_some();
+        if let Some(data) = logon {
+            p.add(format!("{name}/logonui.exe"), data)?;
+            p.add(format!("{name}/logon.cmd"), windows_text(&logon_cmd(&name)))?;
+        }
+
         let none = Desktop::default();
         let desktop = self.desktop.as_ref().unwrap_or(&none);
         desktop.table.check()?;
@@ -127,7 +135,7 @@ impl Project {
         let theme = theme_file(&title, &name, scheme, size, &desktop.table);
         p.add(format!("{name}.theme"), windows_text(&theme))?;
 
-        let readme = readme(&title, &name, installer);
+        let readme = readme(&title, &name, installer, has_logon);
         if !installer {
             p.add("README.txt".into(), windows_text(&readme))?;
             return Ok(p);
@@ -141,7 +149,10 @@ impl Project {
         let uninstall = uninstall_cmd(&p);
         p.add(format!("{name}/{name}.inf"), windows_text(&inf))?;
         p.add(format!("{name}/uninstall.cmd"), windows_text(&uninstall))?;
-        p.add("install.cmd".into(), windows_text(&install_cmd(&name)))?;
+        p.add(
+            "install.cmd".into(),
+            windows_text(&install_cmd(&name, has_logon)),
+        )?;
         p.add("README.txt".into(), windows_text(&readme))?;
         Ok(p)
     }
@@ -342,7 +353,11 @@ fn inf_file(title: &str, version: &str, p: &Package) -> String {
     t
 }
 
-fn install_cmd(name: &str) -> String {
+fn install_cmd(name: &str, has_logon: bool) -> String {
+    let logon = match has_logon {
+        true => "call \"%DST%\\%NAME%\\logon.cmd\" ask\n",
+        false => "",
+    };
     format!(
         r#"@echo off
 rem Installs an XP theme made with Themeloom. Changes no system files.
@@ -369,7 +384,7 @@ start /wait "" rundll32.exe setupapi.dll,InstallHinfSection Install 128 %DST%\%N
 reg query "%KEY%" >nul 2>&1
 if errorlevel 1 goto failed
 echo.
-echo Done. Display Properties opens now, choose OK there to use the theme.
+{logon}echo Done. Display Properties opens now, choose OK there to use the theme.
 echo If windows keep their old look, read the part about uxtheme.dll in README.txt.
 start "" "%DST%\%NAME%.theme"
 pause
@@ -396,10 +411,90 @@ exit /b 1
     )
 }
 
+/// Switches the logon screen by the registry value `UIHost`, which names the
+/// program XP starts for it. `logonui.exe` in `system32` stays as it is, so
+/// Windows File Protection has nothing to object to. See docs/logonui.md.
+///
+/// The path is quoted, because `msgina.dll` puts ` /status` behind it and
+/// starts the result as a command line: a space in the name of the theme would
+/// end the path otherwise.
+fn logon_cmd(name: &str) -> String {
+    format!(
+        r#"@echo off
+rem Switches the logon screen of an XP theme made with Themeloom.
+rem   logon.cmd on    use it
+rem   logon.cmd off   back to the one of Windows XP
+rem Only the registry value UIHost changes, no system file.
+setlocal
+set "NAME={name}"
+set "KEY=HKLM\{WINLOGON_KEY}"
+set "EXE=%%SystemRoot%%\{THEMES_DIR}\%NAME%\logonui.exe"
+if /i "%~1"=="on" goto on
+if /i "%~1"=="off" goto off
+if /i "%~1"=="ask" goto ask
+echo Logon screen of %NAME%
+goto choose
+
+:ask
+ver | find " 5.1." >nul
+if errorlevel 1 exit /b 0
+echo.
+echo This theme brings its own logon screen, for the welcome screen with the user
+echo pictures. logon.cmd in the folder of the theme switches it on and off later.
+:choose
+set "ANSWER="
+set /p ANSWER=Use it on this computer? [y/n] 
+if /i "%ANSWER%"=="y" call "%~f0" on
+if /i "%ANSWER%"=="n" call "%~f0" off
+rem Started with a double click: keep the window open.
+if "%~1"=="" pause
+exit /b 0
+
+:on
+ver | find " 5.1." >nul
+if errorlevel 1 goto version
+if not exist "%SystemRoot%\{THEMES_DIR}\%NAME%\logonui.exe" goto missing
+reg add "%KEY%" /v UIHost /t REG_EXPAND_SZ /d "\"%EXE%\"" /f >nul
+if errorlevel 1 goto failed
+echo The logon screen of %NAME% is on.
+exit /b 0
+
+:off
+rem Another logon screen stays.
+reg query "%KEY%" /v UIHost 2>nul | find /i "\Themes\%NAME%\logonui.exe" >nul
+if errorlevel 1 exit /b 0
+reg add "%KEY%" /v UIHost /t REG_EXPAND_SZ /d logonui.exe /f >nul
+if errorlevel 1 goto failed
+echo The logon screen of Windows XP is back.
+exit /b 0
+
+:version
+echo The logon screen only works on Windows XP. Nothing was changed.
+exit /b 1
+
+:missing
+echo Install the theme %NAME% first. Nothing was changed.
+exit /b 1
+
+:failed
+echo The logon screen could not be changed. You need to be an administrator.
+exit /b 1
+"#
+    )
+}
+
 /// Runs the `[Uninstall]` section, then removes folders that are empty. Files
 /// somebody added stay.
 fn uninstall_cmd(p: &Package) -> String {
     let name = &p.name;
+    // Before the files go: XP must not be left with a program that is missing.
+    let (logon, failed) = match p.files.contains_key(&format!("{name}/logonui.exe")) {
+        true => (
+            "call \"%DST%\\%NAME%\\logon.cmd\" off\nif errorlevel 1 goto failed\n",
+            "exit /b 1\n\n:failed\necho Nothing was removed.\npause\nexit /b 1\n",
+        ),
+        false => ("", ""),
+    };
     let mut t = format!(
         r#"@echo off
 rem Removes an XP theme made with Themeloom.
@@ -412,7 +507,7 @@ echo If you are using it, switch to another theme first.
 echo To keep it, close this window.
 pause
 cd /d "%SystemRoot%"
-start /wait "" rundll32.exe setupapi.dll,InstallHinfSection Uninstall 132 %DST%\%NAME%\%NAME%.inf
+{logon}start /wait "" rundll32.exe setupapi.dll,InstallHinfSection Uninstall 132 %DST%\%NAME%\%NAME%.inf
 del "%DST%\%NAME%\%NAME%.inf"
 rem rd without /s only removes empty folders.
 "#
@@ -437,10 +532,11 @@ rem rd without /s only removes empty folders.
 echo %NAME% is not installed.
 pause
 "#;
+    t += failed;
     t
 }
 
-fn readme(title: &str, name: &str, installer: bool) -> String {
+fn readme(title: &str, name: &str, installer: bool, has_logon: bool) -> String {
     let (patch, steps, remove) = match installer {
         true => (
             "The installer does not do that\nand does not touch any system file. Themeloom",
@@ -472,6 +568,26 @@ in C:\WINDOWS\Resources\Themes."#
             ),
         ),
     };
+    let logon = match has_logon {
+        true => format!(
+            r#"
+
+LOGON SCREEN
+
+This theme has its own logon screen, for the welcome screen with the user
+pictures. To switch it on or off, start logon.cmd in
+C:\WINDOWS\Resources\Themes\{name} as an administrator. It only changes one
+registry value, logonui.exe in system32 stays as it is. Switch it off before you
+delete the theme by hand.
+
+If the logon screen makes trouble, start XP in safe mode and enter this in a
+command prompt:
+
+reg add "HKLM\{WINLOGON_KEY}" /v UIHost /t REG_EXPAND_SZ /d logonui.exe /f
+"#
+        ),
+        false => String::new(),
+    };
     format!(
         r#"{title}
 A theme for Windows XP, made with Themeloom
@@ -492,7 +608,7 @@ keep their old look.
 INSTALL
 
 {steps}
-
+{logon}
 
 REMOVE
 

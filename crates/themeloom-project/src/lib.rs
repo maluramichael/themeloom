@@ -8,6 +8,7 @@
 //! | `resources/` | resources Themeloom does not interpret |
 //! | `desktop/` | wallpaper, cursors, sounds, icons and screen saver, named in `[desktop]` of `theme.toml` |
 //! | `shellstyle/<Scheme>/` | Explorer bar of a color scheme (`shellstyle.dll`): `shellstyle.toml`, `uifile/*.txt`, `bitmaps/`, `resources/` |
+//! | `logonui/` | logon screen: the same files with `logonui.toml`, and the program `logonui.exe` without them |
 //!
 //! Loading a saved project gives the same resources again. The one exception
 //! is `VERSION`, of which only the number is kept: its strings are written
@@ -17,6 +18,7 @@ mod desktop;
 mod files;
 mod generate;
 mod image;
+mod logon;
 mod manifest;
 mod package;
 mod shell;
@@ -38,7 +40,9 @@ pub use package::Package;
 use themeloom_core::msstyles::encode_name_list;
 use themeloom_core::pe::{rt, ResId, Resource, ResourceSet, LANG_EN_US};
 use themeloom_core::version::{format_version, parse_version, stamped, VersionInfo};
-use themeloom_core::{Adjust, Dib, IniDoc, RecolorReport, ShellReport, ShellStyle, VisualStyle};
+use themeloom_core::{
+    Adjust, Dib, IniDoc, LogonUi, RecolorReport, ShellReport, ShellStyle, VisualStyle,
+};
 
 pub const MANIFEST_FILE: &str = "theme.toml";
 const INI_DIR: &str = "ini";
@@ -52,6 +56,7 @@ const GIT_ATTRIBUTES: &str = "\
 *.txt text eol=lf
 *.png binary
 *.bin binary
+*.exe binary
 resources/* binary
 desktop/* binary
 ";
@@ -98,6 +103,18 @@ pub struct Project {
     /// Wallpaper, cursors, sounds and so on. `None` if the source cannot say,
     /// as with a style file: saving into a project then keeps what is there.
     pub desktop: Option<Desktop>,
+    /// The logon screen, one for all color schemes. Saving a project without
+    /// one keeps the one in the folder.
+    pub logon: Option<LogonUi>,
+}
+
+/// What [`Project::recolor_scheme`] changed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Recolored {
+    pub style: RecolorReport,
+    /// The Explorer bar of the scheme.
+    pub shell: Option<ShellReport>,
+    pub logon: Option<ShellReport>,
 }
 
 impl Project {
@@ -106,6 +123,7 @@ impl Project {
             style,
             shell: BTreeMap::new(),
             desktop: None,
+            logon: None,
         }
     }
 
@@ -116,20 +134,26 @@ impl Project {
             .map(|(_, s)| s)
     }
 
-    /// Recolors one color scheme of the style and its Explorer bar.
-    pub fn recolor_scheme(
-        &mut self,
-        scheme: &str,
-        adjust: &Adjust,
-    ) -> Result<(RecolorReport, Option<ShellReport>), String> {
-        let rep = self.style.recolor_scheme(scheme, adjust);
-        let rep = rep.map_err(|e| e.to_string())?;
+    /// Recolors one color scheme of the style and its Explorer bar. The logon
+    /// screen goes with the first scheme, the one an exported theme starts with.
+    pub fn recolor_scheme(&mut self, scheme: &str, adjust: &Adjust) -> Result<Recolored, String> {
+        let style = self.style.recolor_scheme(scheme, adjust);
+        let style = style.map_err(|e| e.to_string())?;
         let shell = self
             .shell
             .iter_mut()
             .find(|(id, _)| id.eq_ignore_ascii_case(scheme))
             .map(|(_, s)| s.recolor(adjust));
-        Ok((rep, shell))
+        let schemes = self.style.color_names();
+        let is_first = schemes
+            .first()
+            .is_some_and(|id| id.eq_ignore_ascii_case(scheme));
+        let logon = self.logon.as_mut().filter(|_| is_first);
+        Ok(Recolored {
+            style,
+            shell,
+            logon: logon.map(|l| l.recolor(adjust)),
+        })
     }
 
     /// Whether `dir` is a project folder.
@@ -172,6 +196,7 @@ impl Project {
             style,
             shell,
             desktop,
+            logon: logon::load(dir)?,
         })
     }
 
@@ -230,6 +255,9 @@ impl Project {
         let old_raw = old_raw.unwrap_or_default();
         save_raw(dir, &m.resource, &raw, old_raw, &mut rep)?;
         shell::save_all(dir, &self.shell, &mut rep)?;
+        if let Some(l) = &self.logon {
+            logon::save(dir, l, &mut rep)?;
+        }
 
         if old.is_none() {
             let path = dir.join(".gitattributes");

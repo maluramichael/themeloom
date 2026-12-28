@@ -192,9 +192,9 @@ fn style_files_bring_their_shell_folder() {
     let info = p.shell["NormalColor"].version_info().unwrap().unwrap();
     assert_eq!(info.get("ProductName"), Some("Tiny"));
 
-    let (rep, shell_rep) = p.recolor_scheme("normalcolor", &Adjust::hue(60.0)).unwrap();
-    assert_eq!(rep.ini_values_changed, 1);
-    assert_eq!(shell_rep.unwrap().ui_values_changed, 2);
+    let rep = p.recolor_scheme("normalcolor", &Adjust::hue(60.0)).unwrap();
+    assert_eq!(rep.style.ini_values_changed, 1);
+    assert_eq!(rep.shell.unwrap().ui_values_changed, 2);
     p.export(&two.join("Violet.msstyles")).unwrap();
     let back = Project::open(&two.join("Violet.msstyles")).unwrap();
     let d = back.shell["NormalColor"].bitmap(&ResId::Id(110)).unwrap();
