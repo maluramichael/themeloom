@@ -49,16 +49,20 @@ Systemschrift (`-apple-system, "Segoe UI", system-ui, sans-serif`), 13 px Grundg
 └────────────┴─────────────────────────────────────────────┴───────────────┘
 ```
 
-- **Startbildschirm** ohne geöffnete Datei: große Drop-Fläche ("Visual Style hierher ziehen oder öffnen"), darunter zuletzt geöffnete Dateien und die Vorlagen des Generators.
+- **Startbildschirm** ohne geöffnete Datei: links große Drop-Fläche für Style oder Projektordner, "Projektordner öffnen", "Theme exportieren" und zuletzt Geöffnetes, rechts der Generator mit Live-Vorschau.
 - **Teile-Liste** (links): Klassen nach Bereichen gruppiert (Fenster, Taskleiste, Startmenü, Explorer-Leiste, Knöpfe, Eingaben, Bildlauf, Register, Fortschritt, Sonstiges), darunter alle Bitmaps mit Vorschaubild. Suche filtert beides.
-- **Bühne** (Mitte), drei Ansichten:
+- **Bühne** (Mitte), Ansichten (Zifferntasten 1 bis 5):
   - *Desktop*: Hintergrund (eigener Verlauf, kein Bliss), ein aktives und ein inaktives Fenster, Taskleiste mit Startknopf, Taskleisten-Knöpfen und Infobereich, optional offenes Startmenü.
   - *Steuerelemente*: Knöpfe in allen Zuständen, Kontrollkästchen, Optionsfelder, Gruppenfeld, Bildlaufleisten, Registerkarten, Fortschrittsbalken, Eingabefeld, Kombinationsfeld.
+  - *Startmenü*: das offene Startmenü.
+  - *Explorer-Leiste*: aus der `shellstyle.dll` des Farbschemas. Fehlt sie, steht dort, woher sie käme.
   - *Bitmap*: einzelnes Bild mit Pixelraster ab 4x, Zustands-Frames nebeneinander, Sizing-Margins als Hilfslinien.
   Klick auf ein Element in der Vorschau wählt das zugehörige Teil aus.
 - **Inspektor** (rechts): Eigenschaften des gewählten Teils mit passenden Editoren (Farbe mit Farbfeld und Hex, Ränder als vier Zahlen, Schrift, Bilddatei mit Vorschau, Austauschen/Exportieren). Geerbte Werte grau, überschriebene in Textfarbe.
 - **Umfärben** öffnet eine Schublade über der Bühne: Farbkreis mit Pfeil von der Quellfarbe zur Zielfarbe, Regler für Farbbereich, Sättigung, Helligkeit, Schalter "alle Farbtöne". Vorgaben: Violett, Smaragd, Rubin, Bernstein, Graphit, Mitternacht. Die Vorschau aktualisiert live (entprellt), "Übernehmen" schreibt es in die Historie.
-- **Exportieren**: `.msstyles` speichern, oder Theme-Paket (Ordner mit `.msstyles`, `Shell\`, `.theme`) als Ordner oder ZIP.
+- **Generator** öffnet dieselbe Art Schublade: Vorlage, Farbe, hell oder dunkel, Glanz, Eckenradius, Leuchten. Ersetzt den Style in einem Schritt, der sich rückgängig machen lässt. Hintergrundbild, Mauszeiger und Sounds bleiben.
+- **Speichern**: ein Projekt an Ort und Stelle, ein Style fragt immer nach dem Dateinamen, damit kein Original überschrieben wird. Das Menü daneben speichert als Projektordner oder `.msstyles`.
+- **Exportieren** (Cmd/Strg+E): Dialog für das Theme-Paket als Ordner oder ZIP, mit oder ohne Installer, mit Feldern für Hintergrundbild, Mauszeiger und Sounds.
 - **Auf XP testen** (nur sichtbar, wenn ein xpctl-Ziel eingestellt ist): kopiert das Paket auf den XP-Rechner und wendet es an.
 
 ## Verhalten

@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { inTauri } from "./lib/api";
+import { SCENES } from "./lib/parts";
 import { useThemeloom } from "./lib/useThemeloom";
 import TopBar from "./components/TopBar";
 import Welcome from "./components/Welcome";
@@ -7,6 +8,8 @@ import Sidebar from "./components/Sidebar";
 import Stage from "./components/Stage";
 import Inspector from "./components/Inspector";
 import RecolorDrawer from "./components/RecolorDrawer";
+import GeneratorDrawer from "./components/GeneratorDrawer";
+import ExportDialog from "./components/ExportDialog";
 import Toasts from "./components/Toasts";
 import XpDialog from "./components/XpDialog";
 
@@ -22,7 +25,8 @@ export default function App() {
       const k = e.key.toLowerCase();
       if (mod && k === "o") {
         e.preventDefault();
-        app.openDialog();
+        if (e.shiftKey) app.openProjectDialog();
+        else app.openDialog();
       } else if (mod && k === "s" && summary?.open) {
         e.preventDefault();
         app.save();
@@ -33,11 +37,16 @@ export default function App() {
       } else if (mod && k === "y" && !typing && summary?.open) {
         e.preventDefault();
         app.redo();
+      } else if (app.xpOpen || app.exportOpen) {
+        // The dialog has the keys below for itself.
+      } else if (mod && k === "e" && !typing) {
+        e.preventDefault();
+        app.openExport();
       } else if (e.key === "Escape" && !typing) {
-        if (app.recolorOpen) app.setRecolorOpen(false);
+        if (app.drawer) app.setDrawer(null);
         else app.select(null);
-      } else if (!mod && !typing && summary?.open && /^[1-4]$/.test(e.key)) {
-        app.setScene(["desktop", "controls", "startmenu", "bitmap"][Number(e.key) - 1]);
+      } else if (!mod && !typing && summary?.open && SCENES[Number(e.key) - 1]) {
+        app.setScene(SCENES[Number(e.key) - 1]);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -82,14 +91,16 @@ export default function App() {
           <Sidebar app={app} />
           <main className="flex min-w-0 flex-1 flex-col">
             <Stage app={app} />
-            {app.recolorOpen && <RecolorDrawer app={app} />}
+            {app.drawer === "recolor" && <RecolorDrawer app={app} />}
+            {app.drawer === "generate" && <GeneratorDrawer app={app} />}
           </main>
           <Inspector app={app} />
         </div>
       ) : (
         <Welcome app={app} />
       )}
-      <XpDialog open={app.xpOpen} onClose={closeXp} app={app} />
+      {app.xpOpen && <XpDialog onClose={closeXp} app={app} />}
+      {app.exportOpen && <ExportDialog app={app} />}
       <Toasts toasts={app.toasts} onDismiss={app.dismissToast} />
     </div>
   );

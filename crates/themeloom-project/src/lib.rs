@@ -27,7 +27,7 @@ use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub use desktop::{Desktop, DesktopTable, Position, CURSORS};
+pub use desktop::{Desktop, DesktopTable, Position, Slot, CURSORS};
 pub use files::ExportReport;
 pub use generate::{Look, MAX_RADIUS};
 pub use image::{decode_png, encode_png, fit_depth};

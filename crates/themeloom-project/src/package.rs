@@ -10,6 +10,7 @@ use std::path::Path;
 use themeloom_core::version::format_version;
 
 use crate::desktop::{sound_event, Desktop, DesktopTable, Kind, Position, CURSORS, ICONS};
+use crate::files::write_file;
 use crate::manifest::is_file_safe;
 use crate::{at, zip, Project, Res, MANIFEST_FILE};
 
@@ -60,6 +61,15 @@ impl Package {
         Ok(())
     }
 
+    /// Writes a ZIP if `output` ends in `.zip`, otherwise a folder.
+    pub fn write(&self, output: &Path) -> Res<()> {
+        let ext = output.extension();
+        if !ext.is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+            return self.write_folder(output);
+        }
+        write_file(output, &self.to_zip().map_err(at(output))?)
+    }
+
     /// The same files as a ZIP. Equal packages give equal bytes.
     pub fn to_zip(&self) -> Result<Vec<u8>, String> {
         zip::write(&self.files)
@@ -69,10 +79,17 @@ impl Package {
 impl Project {
     /// Builds everything XP needs to show this project as a theme.
     pub fn package(&self) -> Res<Package> {
-        self.build_package().map_err(at(Path::new(MANIFEST_FILE)))
+        self.package_with(true)
     }
 
-    fn build_package(&self) -> Result<Package, String> {
+    /// Like [`Project::package`], on request without the installer: then the
+    /// files are copied by hand.
+    pub fn package_with(&self, installer: bool) -> Res<Package> {
+        self.build_package(installer)
+            .map_err(at(Path::new(MANIFEST_FILE)))
+    }
+
+    fn build_package(&self, installer: bool) -> Result<Package, String> {
         let title = one_line(&self.style.display_name().unwrap_or_default());
         let title = match title.trim_start_matches('@').trim() {
             "" => "Theme".to_string(),
@@ -110,6 +127,11 @@ impl Project {
         let theme = theme_file(&title, &name, scheme, size, &desktop.table);
         p.add(format!("{name}.theme"), windows_text(&theme))?;
 
+        let readme = readme(&title, &name, installer);
+        if !installer {
+            p.add("README.txt".into(), windows_text(&readme))?;
+            return Ok(p);
+        }
         let version = match style.version_info() {
             Some(Ok(v)) => format_version(v.fixed.file_version),
             _ => "1.0.0.0".into(),
@@ -120,7 +142,7 @@ impl Project {
         p.add(format!("{name}/{name}.inf"), windows_text(&inf))?;
         p.add(format!("{name}/uninstall.cmd"), windows_text(&uninstall))?;
         p.add("install.cmd".into(), windows_text(&install_cmd(&name)))?;
-        p.add("README.txt".into(), windows_text(&readme(&title, &name)))?;
+        p.add("README.txt".into(), windows_text(&readme))?;
         Ok(p)
     }
 }
@@ -418,7 +440,38 @@ pause
     t
 }
 
-fn readme(title: &str, name: &str) -> String {
+fn readme(title: &str, name: &str, installer: bool) -> String {
+    let (patch, steps, remove) = match installer {
+        true => (
+            "The installer does not do that\nand does not touch any system file. Themeloom",
+            format!(
+                r#"1. Unpack the whole ZIP file.
+2. Start install.cmd as an administrator.
+3. Choose OK in Display Properties.
+
+To install by hand, copy "{name}.theme" and the folder "{name}" to
+C:\WINDOWS\Resources\Themes and double-click "{name}.theme" there."#
+            ),
+            format!(
+                r#"Switch to another theme, then remove "{title}" under Add or Remove Programs in
+the Control Panel, or start uninstall.cmd in
+C:\WINDOWS\Resources\Themes\{name}."#
+            ),
+        ),
+        false => (
+            "Themeloom",
+            format!(
+                r#"1. Copy "{name}.theme" and the folder "{name}" to
+   C:\WINDOWS\Resources\Themes.
+2. Double-click "{name}.theme" there.
+3. Choose OK in Display Properties."#
+            ),
+            format!(
+                r#"Switch to another theme, then delete "{name}.theme" and the folder "{name}"
+in C:\WINDOWS\Resources\Themes."#
+            ),
+        ),
+    };
     format!(
         r#"{title}
 A theme for Windows XP, made with Themeloom
@@ -428,8 +481,7 @@ https://github.com/maluramichael/themeloom
 BEFORE YOU INSTALL
 
 Windows XP only shows visual styles that Microsoft signed. This one is not
-signed, so uxtheme.dll has to be patched once. The installer does not do that
-and does not touch any system file. Themeloom writes a patched copy
+signed, so uxtheme.dll has to be patched once. {patch} writes a patched copy
 ("Prepare XP" in the app), and its page explains how to put it in place:
 https://github.com/maluramichael/themeloom#using-the-result-on-xp
 
@@ -439,19 +491,12 @@ keep their old look.
 
 INSTALL
 
-1. Unpack the whole ZIP file.
-2. Start install.cmd as an administrator.
-3. Choose OK in Display Properties.
-
-To install by hand, copy "{name}.theme" and the folder "{name}" to
-C:\WINDOWS\Resources\Themes and double-click "{name}.theme" there.
+{steps}
 
 
 REMOVE
 
-Switch to another theme, then remove "{title}" under Add or Remove Programs in
-the Control Panel, or start uninstall.cmd in
-C:\WINDOWS\Resources\Themes\{name}.
+{remove}
 "#
     )
 }

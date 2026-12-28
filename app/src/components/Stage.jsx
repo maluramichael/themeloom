@@ -2,40 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useTranslation } from "react-i18next";
 import { Download, ImageUp, Minus, Plus } from "lucide-react";
 import { call } from "../lib/api";
-import { fontStack, regionAt } from "../lib/parts";
+import { regionAt, SCENES } from "../lib/parts";
 import { useBitmap } from "../lib/useBitmap";
-
-const PT_TO_PX = 96 / 72;
-
-function TextLayer({ texts }) {
-  return texts.map((tx, i) => {
-    const shadow = tx.shadow ? `${tx.shadow.dx}px ${tx.shadow.dy}px 0 ${tx.shadow.color}` : "none";
-    return (
-      <div
-        key={i}
-        className="pointer-events-none absolute flex items-center overflow-hidden whitespace-nowrap"
-        style={{
-          left: tx.x,
-          top: tx.y,
-          width: tx.w,
-          height: tx.h,
-          justifyContent: tx.align === "center" ? "center" : tx.align === "right" ? "flex-end" : "flex-start",
-          color: tx.color,
-          fontFamily: fontStack(tx.font.family),
-          fontSize: tx.font.size * PT_TO_PX,
-          fontWeight: tx.font.bold ? 700 : 400,
-          fontStyle: tx.font.italic ? "italic" : "normal",
-          textShadow: shadow,
-          lineHeight: 1,
-          // XP draws text without subpixel smoothing; grayscale is closer.
-          WebkitFontSmoothing: "antialiased",
-        }}
-      >
-        {tx.text}
-      </div>
-    );
-  });
-}
+import ScenePicture from "./ScenePicture";
 
 function Outline({ r, strong }) {
   return (
@@ -85,9 +54,17 @@ function SceneView({ app, kind, zoom }) {
     return { w: Math.min(w, 1600), h: Math.min(h, 1000) };
   }, [box, kind, zoom]);
 
+  const explorer = kind === "explorerbar";
+  const missing = explorer && !app.summary.schemes.find((s) => s.id === app.scheme)?.explorerBar;
   const rev = app.summary.revision;
   useEffect(() => {
     if (!box.w || !app.scheme || !app.size) return;
+    if (missing) {
+      seq.current++;
+      setScene(null);
+      setBusy(false);
+      return;
+    }
     const my = ++seq.current;
     setBusy(true);
     const timer = setTimeout(() => {
@@ -108,7 +85,7 @@ function SceneView({ app, kind, zoom }) {
     return () => clearTimeout(timer);
     // labels is a fresh object each render; its content only changes with the language
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [app.scheme, app.size, kind, size.w, size.h, rev, box.w > 0, t]);
+  }, [app.scheme, app.size, kind, size.w, size.h, rev, box.w > 0, missing, t]);
 
   const toLocal = useCallback(
     (e) => {
@@ -123,6 +100,14 @@ function SceneView({ app, kind, zoom }) {
 
   return (
     <div ref={host} className="relative min-h-0 flex-1 overflow-auto bg-stage">
+      {missing && (
+        <div className="flex h-full items-center justify-center p-8">
+          <div className="max-w-[420px] text-center" data-testid="no-explorer-bar">
+            <div className="font-medium">{t("explorer.missing")}</div>
+            <p className="mt-1 text-muted">{t("explorer.missingHint", { scheme: app.scheme })}</p>
+          </div>
+        </div>
+      )}
       {scene && (
         <div className="flex min-h-full min-w-full items-center justify-center p-6">
           <div
@@ -137,19 +122,12 @@ function SceneView({ app, kind, zoom }) {
               onClick={(e) => {
                 const r = regionAt(scene.regions, ...toLocal(e));
                 // The base section; the inspector offers the states that exist.
-                app.select(r ? { section: r.section, state: "" } : null);
+                if (r && explorer) app.select({ section: r.section, state: r.state, explorer });
+                else app.select(r ? { section: r.section, state: "" } : null);
               }}
               data-testid="scene"
             >
-              <img
-                src={scene.png}
-                width={scene.width}
-                height={scene.height}
-                alt=""
-                draggable={false}
-                className={zoom > 1 ? "pixelated block" : "block"}
-              />
-              <TextLayer texts={scene.texts} />
+              <ScenePicture scene={scene} pixelated={zoom > 1} />
               {selected.map((r, i) => (
                 <Outline key={"s" + i} r={r} strong />
               ))}
@@ -234,37 +212,31 @@ export default function Stage({ app }) {
   const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
   const step = (d) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z) + d))]);
-  const scenes = [
-    ["desktop", t("stage.desktop")],
-    ["controls", t("stage.controls")],
-    ["startmenu", t("stage.startmenu")],
-    ["bitmap", t("stage.bitmap")],
-  ];
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
+    <section className="@container flex min-h-0 flex-1 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-panel px-3">
         <div className="flex rounded-lg bg-panel-2 p-0.5" role="tablist">
-          {scenes.map(([id, label], i) => (
+          {SCENES.map((id, i) => (
             <button
               key={id}
               role="tab"
               aria-selected={app.scene === id}
               onClick={() => app.setScene(id)}
-              title={`${label} (${i + 1})`}
+              title={`${t(`stage.${id}`)} (${i + 1})`}
               className={
-                "rounded-md px-3 py-1 text-[12.5px] font-medium " +
+                "whitespace-nowrap rounded-md px-1.5 py-1 text-[12px] font-medium @3xl:px-3 @3xl:text-[12.5px] " +
                 (app.scene === id ? "bg-panel-3 text-text shadow-sm" : "text-muted hover:text-text")
               }
             >
-              {label}
+              {t(`stage.${id}`)}
             </button>
           ))}
         </div>
         {app.summary.previewing && (
-          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11.5px] font-medium text-accent">{t("stage.previewBadge")}</span>
+          <span className="hidden whitespace-nowrap rounded-full bg-accent-soft px-2 @3xl:inline py-0.5 text-[11.5px] font-medium text-accent">{t("stage.previewBadge")}</span>
         )}
         <div className="flex-1" />
-        {app.scene !== "bitmap" && <span className="hidden text-[12px] text-faint xl:inline">{t("stage.clickHint")}</span>}
+        {app.scene !== "bitmap" && !app.summary.previewing && <span className="hidden whitespace-nowrap text-[12px] text-faint xl:inline">{t("stage.clickHint")}</span>}
         <div className="flex items-center gap-1">
           <button className="btn btn-ghost btn-icon" onClick={() => step(-1)} aria-label={`${t("stage.zoom")} −`}>
             <Minus size={14} />

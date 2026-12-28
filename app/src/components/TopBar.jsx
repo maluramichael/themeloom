@@ -1,11 +1,30 @@
 import { useTranslation } from "react-i18next";
-import { FolderOpen, MonitorCog, Palette, Redo2, Save, ShieldCheck, Undo2, X } from "lucide-react";
+import { ChevronDown, FileBox, Folder, FolderOpen, MonitorCog, Package, Palette, Redo2, Save, ShieldCheck, Sparkles, Undo2, X } from "lucide-react";
 import Logo from "./Logo";
+import Menu from "./Menu";
 import { setLanguage } from "../i18n";
 
 function Swatch({ hue }) {
   if (hue == null) return <span className="inline-block h-2.5 w-2.5 rounded-full bg-faint" />;
   return <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: `hsl(${hue} 70% 55%)` }} />;
+}
+
+/** Opens a drawer below the stage. Narrow windows show only the icon. */
+function DrawerButton({ app, id, icon: Icon, label }) {
+  const on = app.drawer === id;
+  return (
+    <button
+      className={"btn" + (on ? " is-on" : "")}
+      onClick={() => app.setDrawer(on ? null : id)}
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      data-testid={`${id}-toggle`}
+    >
+      <Icon size={15} />
+      <span className="hidden xl:inline">{label}</span>
+    </button>
+  );
 }
 
 export default function TopBar({ app }) {
@@ -21,7 +40,7 @@ export default function TopBar({ app }) {
     >
       <div className="flex items-center gap-2 pr-1" data-tauri-drag-region>
         <Logo size={22} />
-        <span className="text-[14px] font-semibold tracking-tight">{t("app.name")}</span>
+        <span className={"text-[14px] font-semibold tracking-tight" + (s?.open ? " hidden xl:inline" : "")}>{t("app.name")}</span>
       </div>
 
       {s?.open && (
@@ -98,23 +117,41 @@ export default function TopBar({ app }) {
 
       {s?.open && (
         <>
-          <button
-            className={"btn" + (app.recolorOpen ? " is-on" : "")}
-            onClick={() => app.setRecolorOpen(!app.recolorOpen)}
-            aria-pressed={app.recolorOpen}
-            data-testid="recolor-toggle"
-          >
-            <Palette size={15} />
-            {t("top.recolor")}
+          <DrawerButton app={app} id="recolor" icon={Palette} label={t("top.recolor")} />
+          <DrawerButton app={app} id="generate" icon={Sparkles} label={t("top.generate")} />
+          <button className="btn" onClick={app.openExport} title={`${t("top.export")} (${mod}E)`} aria-label={t("top.export")} data-testid="export-open">
+            <Package size={15} />
+            <span className="hidden xl:inline">{t("top.export")}</span>
           </button>
-          <button className="btn btn-primary" onClick={app.save} title={`${t("top.save")} (${mod}S)`}>
-            <Save size={15} />
-            {t("top.save")}
-          </button>
+          <div className="flex">
+            <button className="btn btn-primary rounded-r-none" onClick={app.save} title={`${t("top.save")} (${mod}S)`} data-testid="save">
+              <Save size={15} />
+              {t("top.save")}
+            </button>
+            <Menu
+              className="btn btn-primary btn-icon w-6 rounded-l-none border-l-black/20"
+              label={t("top.saveAs")}
+              testId="save-menu"
+              items={[
+                { id: "project", icon: Folder, label: t("top.saveProject"), onSelect: app.saveProject },
+                { id: "style", icon: FileBox, label: t("top.saveStyle"), onSelect: app.saveStyle },
+              ]}
+            >
+              <ChevronDown size={14} />
+            </Menu>
+          </div>
           <div className="h-5 w-px bg-line" />
-          <button className="btn btn-ghost btn-icon" onClick={app.openDialog} title={`${t("top.open")} (${mod}O)`} aria-label={t("top.open")}>
+          <Menu
+            className="btn btn-ghost btn-icon"
+            label={t("top.open")}
+            testId="open-menu"
+            items={[
+              { id: "style", icon: FileBox, label: t("welcome.openStyle"), onSelect: app.openDialog },
+              { id: "project", icon: FolderOpen, label: t("welcome.openProject"), onSelect: app.openProjectDialog },
+            ]}
+          >
             <FolderOpen size={16} />
-          </button>
+          </Menu>
           <button className="btn btn-ghost btn-icon" onClick={app.close} title={t("top.close")} aria-label={t("top.close")}>
             <X size={16} />
           </button>

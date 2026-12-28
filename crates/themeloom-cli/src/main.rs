@@ -233,18 +233,6 @@ fn print_shell(rep: Option<ShellReport>) {
     }
 }
 
-/// A style whose INI names an image it does not have fails to load on XP.
-fn check_images(s: &VisualStyle) -> Result<(), String> {
-    let missing = s.missing_images().map_err(|e| e.to_string())?;
-    if missing.is_empty() {
-        return Ok(());
-    }
-    Err(format!(
-        "INI refers to missing images: {}",
-        missing.join(", ")
-    ))
-}
-
 /// Replaces bitmaps with RESOURCE_NAME.png files. Sizes must match; 24-bit
 /// parts stay 24-bit and must not use alpha (they use a color key).
 fn import_bitmaps(s: &mut VisualStyle, dir: &Path) -> Result<usize, String> {
@@ -459,7 +447,7 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         Cmd::Build { dir, output } => {
             let p = Project::load(&dir).map_err(|e| e.to_string())?;
-            check_images(&p.style)?;
+            p.check_images()?;
             if output.is_dir() {
                 return Err(format!("{}: is a folder", output.display()));
             }
@@ -467,18 +455,9 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         Cmd::Export { project, output } => {
             let p = load(&project)?;
-            check_images(&p.style)?;
+            p.check_images()?;
             let package = p.package().map_err(|e| e.to_string())?;
-            let is_zip = output
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("zip"));
-            if is_zip {
-                let error = |e: &dyn std::fmt::Display| format!("{}: {e}", output.display());
-                let data = package.to_zip().map_err(|e| error(&e))?;
-                std::fs::write(&output, data).map_err(|e| error(&e))?;
-            } else {
-                package.write_folder(&output).map_err(|e| e.to_string())?;
-            }
+            package.write(&output).map_err(|e| e.to_string())?;
             println!("{}: theme \"{}\"", output.display(), package.name);
             for (path, data) in package.files() {
                 println!("  {path} ({} bytes)", data.len());
@@ -554,7 +533,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 s.set_color_display_name(&scheme, &n)
                     .map_err(|e| e.to_string())?;
             }
-            check_images(s)?;
+            p.check_images()?;
             println!("{}", store(&p, &output)?);
         }
         Cmd::Repack {

@@ -143,6 +143,9 @@ export function fontStack(family) {
   return `"${family}", Tahoma, Verdana, "Segoe UI", sans-serif`;
 }
 
+/** Views of the stage; the number keys follow this order. */
+export const SCENES = ["desktop", "controls", "startmenu", "explorerbar", "bitmap"];
+
 export const PRESETS = [
   { id: "violet", hue: 275 },
   { id: "emerald", hue: 150 },

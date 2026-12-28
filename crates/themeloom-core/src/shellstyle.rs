@@ -24,7 +24,7 @@ use themeloom_pe::{
 use crate::color::{dominant_hue, Adjust, Rgb};
 use crate::dib::Dib;
 use crate::msstyles::{read_strings, recolor_dib, write_string, StyleError};
-use crate::uifile::UiFile;
+use crate::uifile::{call, Selector, UiFile};
 use crate::version::{read_version, write_version, VersionError, VersionInfo};
 
 /// Chroma from which a color of the Explorer bar is recolored. Lower than the
@@ -45,6 +45,14 @@ pub struct ShellReport {
     pub bitmaps_changed: usize,
     pub ui_values_changed: usize,
     pub strings_changed: usize,
+}
+
+/// What a value in a `UIFILE` refers to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Resource {
+    /// Pixels of the key color are transparent.
+    Image(Dib),
+    Text(String),
 }
 
 /// A loaded `shellstyle.dll`.
@@ -99,6 +107,53 @@ impl ShellStyle {
 
     pub fn set_uifile(&mut self, id: &ResId, file: &UiFile) {
         self.put(uifile(), id, file.as_bytes().to_vec());
+    }
+
+    /// The file with the rules for an element.
+    fn file_of(&self, of: &Selector) -> Option<(ResId, UiFile)> {
+        let ids = self.uifile_ids().into_iter();
+        ids.filter_map(|id| self.uifile(&id).map(|f| (id, f)))
+            .find(|(_, f)| f.sheet(&of.sheet).is_some())
+    }
+
+    /// Properties of an element and their values, see
+    /// [`crate::uifile::Sheet::properties`].
+    pub fn properties(&self, of: &Selector) -> Option<Vec<(String, String)>> {
+        let sheet = self.file_of(of)?.1.sheet(&of.sheet)?;
+        let all = sheet.properties(of).into_iter();
+        Some(all.map(|(k, v)| (k.into(), v.into())).collect())
+    }
+
+    /// Changes a property of an element, see [`UiFile::set_value`].
+    pub fn set_value(&mut self, of: &Selector, property: &str, value: &str) -> Result<(), String> {
+        let found = self.file_of(of);
+        let (id, mut file) = found.ok_or_else(|| format!("no <style resid={}>", of.sheet))?;
+        file.set_value(of, property, value)?;
+        self.set_uifile(&id, &file);
+        Ok(())
+    }
+
+    /// The bitmap or string named by `rcbmp(110,6,#FF00FF,...)`, `rcstr(1)` or
+    /// `rcint(2)pt`.
+    pub fn resource(&self, value: &str) -> Option<Resource> {
+        let (name, args) = call(value)?;
+        let id: u16 = args.first()?.parse().ok()?;
+        match name.as_str() {
+            "rcbmp" => {
+                let mut dib = self.bitmap(&ResId::Id(id)).ok()?;
+                let key = args.get(2).and_then(|k| k.strip_prefix('#'));
+                if let Some(Rgb(r, g, b)) = key.and_then(Rgb::parse_hex) {
+                    for px in dib.rgba.chunks_exact_mut(4) {
+                        if px[..3] == [r, g, b] {
+                            px[3] = 0;
+                        }
+                    }
+                }
+                Some(Resource::Image(dib))
+            }
+            "rcstr" | "rcint" => self.strings().remove(&id.into()).map(Resource::Text),
+            _ => None,
+        }
     }
 
     pub fn bitmap_ids(&self) -> Vec<ResId> {
@@ -285,6 +340,30 @@ mod tests {
         assert_eq!(s.strings()[&1], "Tahoma");
         let html = s.resources.of_kind(&ResId::Id(rt::HTML)).next().unwrap();
         assert_eq!(html.data, b"rgb(0,84,227)");
+    }
+
+    #[test]
+    fn elements_can_be_read_and_changed() {
+        let mut s = sample();
+        let list = Selector::parse("taskpane.element#sectionlist", "").unwrap();
+        let props = s.properties(&list).unwrap();
+        let keys: Vec<&str> = props.iter().map(|p| p.0.as_str()).collect();
+        assert_eq!(keys, ["background", "bordercolor", "content"]);
+        let Some(Resource::Image(d)) = s.resource(&props[2].1) else {
+            panic!("rcbmp names a bitmap");
+        };
+        assert_eq!((d.pixel(0, 0)[3], d.pixel(1, 0)[3]), (0, 255), "key color");
+        assert_eq!(
+            s.resource("rcstr(1)"),
+            Some(Resource::Text("Tahoma".into()))
+        );
+        assert_eq!(s.resource("rcbmp(9,6,#0054E3)"), None);
+
+        s.set_value(&list, "bordercolor", "rgb(1,2,3)").unwrap();
+        assert_eq!(s.properties(&list).unwrap()[1].1, "rgb(1,2,3)");
+        let other = Selector::parse("nothing.element#x", "").unwrap();
+        assert!(s.properties(&other).is_none());
+        assert!(s.set_value(&other, "bordercolor", "white").is_err());
     }
 
     #[test]

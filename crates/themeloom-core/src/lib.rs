@@ -17,4 +17,4 @@ pub use ini::IniDoc;
 pub use msstyles::{RecolorReport, Variant, VisualStyle};
 pub use shellstyle::{ShellReport, ShellStyle};
 pub use themeloom_pe as pe;
-pub use uifile::UiFile;
+pub use uifile::{Selector, UiFile};

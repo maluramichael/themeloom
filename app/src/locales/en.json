@@ -5,12 +5,16 @@
   },
   "welcome": {
     "title": "Open a visual style",
-    "drop": "Drop a .msstyles file here",
+    "drop": "Drop a .msstyles file or a project folder here",
     "or": "or",
-    "open": "Choose file",
+    "open": "Choose style",
     "recent": "Recent",
-    "hint": "Themeloom reads every XP style, including Microsoft's signed ones. Saving always writes a new, unsigned file.",
-    "noRecent": "Nothing opened yet."
+    "hint": "Themeloom reads every XP style, including Microsoft's signed ones. A project is a folder of text and PNG files that works well in git.",
+    "noRecent": "Nothing opened yet.",
+    "openStyle": "Open style …",
+    "openProject": "Open project folder …",
+    "projectTitle": "Open project folder",
+    "export": "Export theme …"
   },
   "top": {
     "scheme": "Color scheme",
@@ -18,17 +22,23 @@
     "undo": "Undo",
     "redo": "Redo",
     "recolor": "Recolor",
-    "save": "Save as …",
+    "save": "Save",
     "open": "Open …",
     "close": "Close",
     "unsaved": "Unsaved changes",
     "signed": "Signed by Microsoft. Saving creates an unsigned copy.",
-    "language": "Language"
+    "language": "Language",
+    "generate": "Generator",
+    "export": "Export",
+    "saveAs": "Save as",
+    "saveProject": "Save as project folder …",
+    "saveStyle": "Save as .msstyles …"
   },
   "stage": {
     "desktop": "Desktop",
     "controls": "Controls",
     "startmenu": "Start menu",
+    "explorerbar": "Explorer bar",
     "bitmap": "Image",
     "zoom": "Zoom",
     "rendering": "Drawing …",
@@ -112,12 +122,18 @@
   "save": {
     "title": "Save visual style",
     "done": "Saved: {{file}}",
-    "unsignedHint": "XP only loads unsigned styles with a patched uxtheme.dll."
+    "unsignedHint": "XP only loads unsigned styles with a patched uxtheme.dll.",
+    "projectTitle": "Save project folder",
+    "withoutExplorerBar": "Saved without the Explorer bar",
+    "withoutExplorerBarHint": "The Shell folder there belongs to another style. Save into a folder of its own or as a project.",
+    "withoutDesktop": "Saved without wallpaper, cursors and sounds",
+    "withoutDesktopHint": "A .msstyles file cannot hold them. Save as a project or export the theme."
   },
   "errors": {
     "open": "Could not open",
     "generic": "That didn't work",
-    "backend": "No connection to the Themeloom core. In the browser the dev server has to run."
+    "backend": "No connection to the Themeloom core. In the browser the dev server has to run.",
+    "save": "Could not save"
   },
   "bitmap": {
     "replaceTitle": "Replace image (PNG or BMP, same size)",
@@ -181,7 +197,38 @@
       "Outlook Express",
       "Windows Media Player",
       "Remote Assistance"
-    ]
+    ],
+    "explorer": {
+      "special": {
+        "title": "Picture Tasks",
+        "items": [
+          "View as a slide show",
+          "Print pictures",
+          "Copy to CD"
+        ]
+      },
+      "tasks": {
+        "title": "File and Folder Tasks",
+        "items": [
+          "Make a new folder",
+          "Share this folder"
+        ]
+      },
+      "places": {
+        "title": "Other Places",
+        "items": [
+          "My Documents",
+          "My Computer",
+          "My Network Places"
+        ]
+      },
+      "details": "Details",
+      "page": [
+        "System Folder",
+        "These files are hidden.",
+        "Show the contents of this folder"
+      ]
+    }
   },
   "confirm": {
     "discardTitle": "Unsaved changes",
@@ -211,7 +258,124 @@
       "Replace C:\\WINDOWS\\system32\\uxtheme.dll. It is in use while XP runs: replace it at boot (MoveFileEx with AllowProtectedRenames=1 under HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager) or from the Recovery Console.",
       "Restart and double-click your style."
     ],
-    "note": "Supported: uxtheme.dll 6.0.2900.5512 (XP SP3). Other versions are refused instead of guessed.",
+    "note": "Supported: uxtheme.dll 6.0.2900.5512 (XP SP3). Other versions are refused instead of guessed."
+  },
+  "dialog": {
     "close": "Close"
+  },
+  "explorer": {
+    "missing": "No Explorer bar",
+    "missingHint": "It is not part of the .msstyles file. Themeloom reads it from Shell/{{scheme}}/shellstyle.dll next to it.",
+    "hint": "Rules from shellstyle.dll. A change affects everything that uses the same rule.",
+    "noRules": "There are no rules for this part."
+  },
+  "generator": {
+    "title": "Draw a new style",
+    "intro": "Windows, taskbar, start menu and all controls from a few settings.",
+    "replaces": "Replaces all images, colors and color schemes of the style. Wallpaper, cursors and sounds stay.",
+    "presets": "Presets",
+    "presetNames": {
+      "glass": "Glass",
+      "flat": "Flat",
+      "neon": "Neon"
+    },
+    "color": "Color",
+    "brightness": "Brightness",
+    "light": "Light",
+    "dark": "Dark",
+    "gloss": "Gloss",
+    "radius": "Corner radius",
+    "glow": "Glow",
+    "name": "Style name",
+    "defaultName": "My Style",
+    "create": "Create style"
+  },
+  "export": {
+    "title": "Export theme",
+    "titleOf": "Export “{{name}}”",
+    "intro": "A complete theme for XP: style, Explorer bar, .theme file, wallpaper, cursors and sounds.",
+    "source": "What do you want to export?",
+    "wallpaper": "Wallpaper",
+    "position": "Wallpaper position",
+    "positions": {
+      "stretch": "Stretch",
+      "center": "Center",
+      "tile": "Tile"
+    },
+    "cursors": "Cursors",
+    "sounds": "Sounds",
+    "default": "Windows default",
+    "choose": "Choose …",
+    "remove": "Remove",
+    "filesHint": "The files belong to the document and are saved with the project.",
+    "pick": {
+      "wallpaper": "Choose wallpaper (BMP or JPEG)",
+      "cursor": "Choose cursor (CUR or ANI)",
+      "sound": "Choose sound (WAV)"
+    },
+    "format": "Format",
+    "zip": "ZIP file",
+    "zipHint": "For sharing",
+    "folder": "Folder",
+    "folderHint": "New or empty",
+    "folderSuffix": "Theme",
+    "installer": "With installer for XP",
+    "installerHint": "install.cmd copies the theme into place and adds an entry to Add or Remove Programs.",
+    "run": "Export …",
+    "zipTitle": "Export theme as ZIP",
+    "folderTitle": "Export theme into a new folder",
+    "done": "Exported: {{file}}",
+    "doneInstaller": "Unpack it on XP and start install.cmd as an administrator.",
+    "doneByHand": "Copy the contents to C:\\WINDOWS\\Resources\\Themes on XP.",
+    "failed": "Export failed",
+    "cursorNames": {
+      "Arrow": "Normal",
+      "Help": "Help",
+      "AppStarting": "Working in background",
+      "Wait": "Busy",
+      "Crosshair": "Precision",
+      "IBeam": "Text",
+      "NWPen": "Handwriting",
+      "No": "Unavailable",
+      "SizeNS": "Resize vertically",
+      "SizeWE": "Resize horizontally",
+      "SizeNWSE": "Resize diagonally ↘",
+      "SizeNESW": "Resize diagonally ↗",
+      "SizeAll": "Move",
+      "UpArrow": "Alternate select",
+      "Hand": "Link"
+    },
+    "soundNames": {
+      "WindowsLogon": "Log on",
+      "WindowsLogoff": "Log off",
+      "SystemStart": "Start Windows",
+      "SystemExit": "Exit Windows",
+      ".Default": "Default beep",
+      "SystemAsterisk": "Asterisk",
+      "SystemExclamation": "Exclamation",
+      "SystemHand": "Critical stop",
+      "SystemQuestion": "Question",
+      "SystemNotification": "System notification",
+      "AppGPFault": "Program error",
+      "Open": "Open program",
+      "Close": "Close program",
+      "Minimize": "Minimize",
+      "Maximize": "Maximize",
+      "RestoreDown": "Restore down",
+      "RestoreUp": "Restore up",
+      "MenuPopup": "Menu popup",
+      "MenuCommand": "Menu command",
+      "SystemStartMenu": "Start menu",
+      "DeviceConnect": "Device connect",
+      "DeviceDisconnect": "Device disconnect",
+      "DeviceFail": "Device failed to connect",
+      "LowBatteryAlarm": "Low battery",
+      "MailBeep": "New mail",
+      "PrintComplete": "Print complete",
+      "RingIn": "Incoming call",
+      "Ringout": "Outgoing call",
+      "Explorer/EmptyRecycleBin": "Empty Recycle Bin",
+      "Explorer/Navigating": "Navigating in Explorer"
+    }
   }
 }

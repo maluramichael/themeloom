@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -98,7 +99,28 @@ pub struct DesktopTable {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Desktop {
     pub table: DesktopTable,
-    pub files: BTreeMap<String, Vec<u8>>,
+    /// Shared, so that copies for an undo history cost nothing.
+    pub files: BTreeMap<String, Arc<[u8]>>,
+}
+
+/// What a file is for, see [`Desktop::assign`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Wallpaper,
+    /// A role from [`CURSORS`].
+    Cursor(String),
+    /// An event as in [`DesktopTable::sounds`].
+    Sound(String),
+}
+
+impl Slot {
+    fn kind(&self) -> Kind {
+        match self {
+            Slot::Wallpaper => Kind::Wallpaper,
+            Slot::Cursor(_) => Kind::Cursor,
+            Slot::Sound(_) => Kind::Sound,
+        }
+    }
 }
 
 /// Kind of a file. Each has its own folder in the exported theme.
@@ -244,14 +266,83 @@ impl Desktop {
                 let ext = extension(file);
                 return Err(at(&path)(format!("the content is not a .{ext} file")));
             }
-            files.insert(file.to_string(), data);
+            files.insert(file.to_string(), data.into());
         }
         Ok(Desktop { table, files })
     }
 
+    /// Uses a file for `slot`, or nothing. Files no slot needs any more are
+    /// dropped. After an error everything is as before.
+    pub fn assign(&mut self, slot: &Slot, file: Option<(&str, Vec<u8>)>) -> Result<(), String> {
+        let mut next = self.clone();
+        next.set(slot, None);
+        let used: Vec<String> = next.table.uses().map(|(_, f)| f.to_string()).collect();
+        next.files.retain(|name, _| used.contains(name));
+        if let Some((name, data)) = file {
+            let name = next.add(slot.kind(), name, data)?;
+            next.set(slot, Some(name));
+        }
+        next.table.check()?;
+        *self = next;
+        Ok(())
+    }
+
+    fn set(&mut self, slot: &Slot, file: Option<String>) {
+        let (map, key) = match slot {
+            Slot::Wallpaper => {
+                self.table.wallpaper = file;
+                return;
+            }
+            Slot::Cursor(role) => (&mut self.table.cursors, role),
+            Slot::Sound(event) => (&mut self.table.sounds, event),
+        };
+        match file {
+            Some(f) => map.insert(key.clone(), f),
+            None => map.remove(key),
+        };
+    }
+
+    /// Takes a file in under a name that works on XP. The same file under the
+    /// same name is stored once.
+    fn add(&mut self, kind: Kind, name: &str, data: Vec<u8>) -> Result<String, String> {
+        let ext = extension(name);
+        if !kind.extensions().contains(&ext.as_str()) {
+            let wanted = kind.extensions().join(" or .");
+            return Err(format!("{name}: XP needs .{wanted} here"));
+        }
+        if !is_what_it_says(name, &data) {
+            return Err(format!("{name}: the content is not a .{ext} file"));
+        }
+        let stem = &name[..name.len() - ext.len() - 1];
+        let plain = |c: char| c.is_ascii_alphanumeric() || "_-".contains(c);
+        let stem: String = stem
+            .chars()
+            .map(|c| if plain(c) { c } else { '-' })
+            .take(60)
+            .collect();
+        let stem = match stem.trim_matches('-') {
+            "" => "file".to_string(),
+            s if !is_file_safe(&s.to_ascii_uppercase()) => format!("file-{s}"),
+            s => s.to_string(),
+        };
+        let mut file = format!("{stem}.{ext}");
+        let mut n = 1;
+        loop {
+            let taken = self.files.iter().find(|f| f.0.eq_ignore_ascii_case(&file));
+            match taken {
+                None => break,
+                Some((same, d)) if **d == *data => return Ok(same.clone()),
+                Some(_) => n += 1,
+            }
+            file = format!("{stem}-{n}.{ext}");
+        }
+        self.files.insert(file.clone(), data.into());
+        Ok(file)
+    }
+
     /// The content of a file the table names.
     pub(crate) fn file(&self, name: &str) -> Result<&[u8], String> {
-        let data = self.files.get(name).map(Vec::as_slice);
+        let data = self.files.get(name).map(|d| &**d);
         data.ok_or_else(|| format!("[desktop] {name}: file is missing"))
     }
 
@@ -280,5 +371,60 @@ impl Desktop {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assigned_files_get_names_xp_can_read() {
+        let mut d = Desktop::default();
+        let bmp = |n: u8| vec![b'B', b'M', n];
+        let sound = |e: &str| Slot::Sound(e.into());
+        let wav = b"RIFF....WAVE".to_vec();
+
+        d.assign(
+            &Slot::Wallpaper,
+            Some(("Gr\u{fc}ne H\u{fc}gel.BMP", bmp(1))),
+        )
+        .unwrap();
+        assert_eq!(d.table.wallpaper.as_deref(), Some("Gr-ne-H-gel.bmp"));
+        d.assign(&Slot::Wallpaper, Some(("con.bmp", bmp(2))))
+            .unwrap();
+        assert_eq!(d.table.wallpaper.as_deref(), Some("file-con.bmp"));
+        assert_eq!(d.files.len(), 1, "the replaced file is gone");
+
+        d.assign(&sound("SystemStart"), Some(("a.wav", wav.clone())))
+            .unwrap();
+        d.assign(&sound("SystemExit"), Some(("A.wav", wav.clone())))
+            .unwrap();
+        assert_eq!(d.table.sounds["SystemExit"], "a.wav", "stored once");
+        let other = [wav.clone(), vec![1]].concat();
+        d.assign(&sound("Explorer/Navigating"), Some(("a.wav", other)))
+            .unwrap();
+        assert_eq!(d.table.sounds["Explorer/Navigating"], "a-2.wav");
+        d.assign(&sound("SystemStart"), None).unwrap();
+        assert!(d.files.contains_key("a.wav"), "still used");
+        d.assign(&sound("SystemExit"), None).unwrap();
+        assert!(!d.files.contains_key("a.wav"));
+
+        let before = d.clone();
+        let cursor = |role: &str| Slot::Cursor(role.into());
+        for (slot, name, data) in [
+            (Slot::Wallpaper, "a.png", bmp(1)),
+            (Slot::Wallpaper, "a.jpg", bmp(1)),
+            (Slot::Wallpaper, "bmp", bmp(1)),
+            (cursor("Arrow"), "a.wav", wav.clone()),
+            (cursor("Nose"), "a.cur", vec![0, 0, 2, 0]),
+            (sound("a\\b"), "a.wav", wav.clone()),
+        ] {
+            assert!(
+                d.assign(&slot, Some((name, data))).is_err(),
+                "{slot:?} {name}"
+            );
+        }
+        assert_eq!(d, before, "a failed change leaves everything as it was");
     }
 }

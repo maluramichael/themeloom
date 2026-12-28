@@ -2,19 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, X } from "lucide-react";
 import HueWheel from "./HueWheel";
+import Slider from "./Slider";
 import { PRESETS } from "../lib/parts";
-
-function Slider({ label, value, min, max, step, onChange, format, hint }) {
-  return (
-    <label className="flex flex-col gap-1.5" title={hint}>
-      <span className="flex items-center justify-between text-[12px]">
-        <span className="text-muted">{label}</span>
-        <span className="tabular-nums">{format(value)}</span>
-      </span>
-      <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-    </label>
-  );
-}
 
 export default function RecolorDrawer({ app }) {
   const { t } = useTranslation();
@@ -74,18 +63,18 @@ export default function RecolorDrawer({ app }) {
   const apply = async () => {
     committed.current = true;
     await app.commitPreview();
-    app.setRecolorOpen(false);
+    app.setDrawer(null);
   };
-  const discard = () => app.setRecolorOpen(false);
+  const discard = () => app.setDrawer(null);
 
   return (
     <div
-      className="rise shrink-0 border-t border-line bg-panel px-4 py-3"
+      className="rise @container shrink-0 border-t border-line bg-panel px-4 py-3"
       role="dialog"
       aria-label={t("recolor.title")}
       data-testid="recolor-drawer"
     >
-      <div className="grid grid-cols-[auto_minmax(200px,1fr)_minmax(240px,300px)] items-start gap-6">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-6 gap-y-3 @3xl:grid-cols-[auto_minmax(200px,1fr)_minmax(240px,300px)]">
         <div className="flex flex-col items-center gap-2">
           <HueWheel
             source={source}
@@ -95,7 +84,7 @@ export default function RecolorDrawer({ app }) {
             onChange={(target) => update({ target })}
             label={t("recolor.target")}
           />
-          <div className="flex gap-3 text-[12px]">
+          <div className="flex gap-3 whitespace-nowrap text-[12px]">
             <div className="flex items-center gap-2">
               <span className="h-3 w-3 rounded-full border-2 border-white" style={{ background: source != null ? `hsl(${source} 70% 50%)` : "var(--faint)" }} />
               <span className="text-muted">{t("recolor.source")}</span>
@@ -144,7 +133,7 @@ export default function RecolorDrawer({ app }) {
           </label>
         </div>
 
-        <div className="flex flex-col gap-2.5 self-stretch">
+        <div className="col-span-2 flex flex-col gap-2.5 self-stretch @3xl:col-span-1">
           <div className="section-title">{t("recolor.presets")}</div>
           <div className="flex flex-wrap gap-1.5">
             {PRESETS.map((pr) => {
@@ -177,7 +166,7 @@ export default function RecolorDrawer({ app }) {
                 {t("recolor.working")}
               </span>
             ) : stats ? (
-              t("recolor.stats", { bitmaps: stats.bitmapsChanged, values: stats.iniValuesChanged })
+              t("recolor.stats", { bitmaps: stats.bitmapsChanged, values: stats.valuesChanged })
             ) : null}
           </div>
           <div className="mt-auto flex justify-end gap-2">

@@ -2,7 +2,10 @@
 //! through the single `call` command.
 
 pub mod api;
+mod explorer;
+mod scene;
 pub mod session;
+mod theme;
 
 use api::AppState;
 use serde_json::Value;

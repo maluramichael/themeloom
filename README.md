@@ -8,33 +8,36 @@ Themeloom is a desktop app for building your own Windows XP visual styles. It ru
 
 You can open an existing visual style and edit every part of it, shift its colors, or generate a new one from a handful of parameters. A live preview shows windows, the taskbar and the start menu while you work. The same core is available as a command line tool.
 
-![Recoloring Royale to violet with a live preview](docs/screenshots/02-recolor.png)
+![The generator in the editor: a neon style drawn from color, gloss, corner radius and glow](docs/screenshots/08-generator.png)
 
 ## Status
 
-Early, but the editor works for `.msstyles` files:
+Early, but the app covers the way from an empty start page to a theme you can install on XP:
 
-- Open any XP visual style, including the signed ones from Microsoft.
+- Open any XP visual style, including the signed ones from Microsoft, or a [project folder](#theme-projects-in-git). Save as either.
+- Draw a new style from color, gloss, corner radius and glow, with a live preview. No style has to be open for that.
 - Live preview of windows, taskbar, the open start menu and common controls, drawn from the style's own bitmaps. Click a part to select it.
+- The [Explorer bar](#explorer-bar) as a scene of its own: click a part to see its rules, change its colors. Recoloring includes it.
 - Inspector for every section: colors, margins, images, flags, with inherited values shown.
 - Recolor the whole style with a hue wheel and presets, previewed live before you apply it.
-- Replace or export single bitmaps, undo/redo, save as a new file.
+- Replace or export single bitmaps, undo/redo.
+- Export a [complete theme](#complete-themes) as a folder or ZIP, with wallpaper, cursors, sounds and an installer for XP.
 
 | Inspector | Common controls | Bitmaps |
 |---|---|---|
 | ![Inspector with the close button selected](docs/screenshots/01-editor.png) | ![Buttons, checkboxes, scrollbars and tabs in every state](docs/screenshots/03-controls.png) | ![Start button bitmap at pixel level](docs/screenshots/04-bitmap.png) |
 
-The violet result running on a real Windows XP SP3 machine:
+| Start page | Recoloring | Export |
+|---|---|---|
+| ![Start page with the generator](docs/screenshots/09-start.png) | ![Recoloring a style with the hue wheel](docs/screenshots/02-recolor.png) | ![Export dialog with wallpaper, cursors, sounds and format](docs/screenshots/10-export.png) |
+
+A style recolored to violet, running on a real Windows XP SP3 machine:
 
 ![Explorer window and taskbar on Windows XP with the recolored style](docs/screenshots/06-xp-violet.png)
 
-The command line tool also recolors and previews the Explorer task pane (`shellstyle.dll`).
+The [command line tool](#building) does the same without a window.
 
-The command line tool also exports complete themes with wallpaper, cursors, sounds and an installer.
-
-It can also [draw a new style](#generating-a-style) from a color, gloss, corner radius and glow.
-
-Not there yet: the Explorer task pane, the generator and the theme export in the app, logon screen.
+Not there yet: the logon screen, and an Explorer bar for generated styles. Desktop icons and the screen saver of a theme can only be set in the project folder, not in the app.
 
 ## Theme projects in git
 
@@ -124,11 +127,11 @@ install.cmd
 README.txt
 ```
 
-On XP, unpack the ZIP and start `install.cmd` as an administrator. It copies the files, adds an entry to Add or Remove Programs and opens the theme in Display Properties. The installer is plain text and leaves `uxtheme.dll` alone, so [XP has to be prepared once](#using-the-result-on-xp). The same version of Themeloom always writes the same ZIP for the same project, byte for byte.
+**Export** in the app writes the same files and can leave out the installer. On XP, unpack the ZIP and start `install.cmd` as an administrator. It copies the files, adds an entry to Add or Remove Programs and opens the theme in Display Properties. The installer is plain text and leaves `uxtheme.dll` alone, so [XP has to be prepared once](#using-the-result-on-xp). The same version of Themeloom always writes the same ZIP for the same project, byte for byte.
 
 ## Generating a style
 
-`generate` draws a complete style from a few parameters, without a base style. The result is a project folder you can go on editing:
+The generator draws a complete style from a few parameters, without a base style. In the app it is on the start page and, for an open style, behind **Generator**. On the command line `generate` does it. The result is a project folder you can go on editing:
 
 ```sh
 themeloom generate mytheme --color "#c02040" --gloss 0.6 --radius 5 --glow 0.2 --dark

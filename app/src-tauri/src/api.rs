@@ -4,14 +4,15 @@
 
 use std::sync::Mutex;
 
-use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use themeloom_core::color::{hue_delta, Adjust, Rgb};
-use themeloom_core::render::{render_scene, Align, Labels, SceneKind, Theme};
+use themeloom_core::render::Theme;
 use themeloom_core::{Dib, VisualStyle};
 
-use crate::session::Session;
+use crate::scene::{self, data_url, png_bytes, RenderArg};
+use crate::session::{Kind, Session};
+use crate::{explorer, theme};
 
 pub type Res<T> = Result<T, String>;
 
@@ -29,6 +30,8 @@ struct SchemeInfo {
     id: String,
     name: String,
     hue: Option<f32>,
+    /// Whether the scheme has a `shellstyle.dll`.
+    explorer_bar: bool,
 }
 
 #[derive(Serialize)]
@@ -42,6 +45,8 @@ struct SizeInfo {
 #[serde(rename_all = "camelCase")]
 struct Summary {
     open: bool,
+    /// `project` or `style`
+    kind: &'static str,
     path: Option<String>,
     file_name: Option<String>,
     name: String,
@@ -49,6 +54,7 @@ struct Summary {
     schemes: Vec<SchemeInfo>,
     sizes: Vec<SizeInfo>,
     bitmap_count: usize,
+    desktop: Value,
     dirty: bool,
     can_undo: bool,
     can_redo: bool,
@@ -59,6 +65,10 @@ struct Summary {
 fn summary(s: &Session) -> Summary {
     let mut out = Summary {
         open: false,
+        kind: match s.kind {
+            Kind::Project => "project",
+            Kind::Style => "style",
+        },
         path: s.path.as_ref().map(|p| p.display().to_string()),
         file_name: s
             .path
@@ -70,6 +80,7 @@ fn summary(s: &Session) -> Summary {
         schemes: vec![],
         sizes: vec![],
         bitmap_count: 0,
+        desktop: Value::Null,
         dirty: s.dirty,
         can_undo: s.can_undo(),
         can_redo: s.can_redo(),
@@ -78,18 +89,21 @@ fn summary(s: &Session) -> Summary {
     };
     // Names and hues come from what the user sees, so a recolor preview
     // shows its effect in the scheme picker too.
-    let Some(style) = s.view() else { return out };
+    let Some(doc) = s.view() else { return out };
+    let style = &doc.style;
     let strings = style.strings();
     out.open = true;
     out.name = style.display_name().unwrap_or_default();
     out.signed = style.was_signed;
     out.bitmap_count = style.bitmap_names().len();
+    out.desktop = theme::desktop_info(doc);
     out.schemes = style
         .color_names()
         .into_iter()
         .map(|id| SchemeInfo {
             name: style.color_display_name(&id).unwrap_or_else(|| id.clone()),
             hue: style.scheme_hue(&id).ok().flatten(),
+            explorer_bar: doc.shell_of(&id).is_some(),
             id,
         })
         .collect();
@@ -106,27 +120,6 @@ fn summary(s: &Session) -> Summary {
         })
         .collect();
     out
-}
-
-fn png_bytes(width: u32, height: u32, rgba: &[u8]) -> Res<Vec<u8>> {
-    let mut buf = Vec::new();
-    {
-        let mut enc = png::Encoder::new(&mut buf, width, height);
-        enc.set_color(png::ColorType::Rgba);
-        enc.set_depth(png::BitDepth::Eight);
-        // Previews are re-rendered constantly; speed beats size here.
-        enc.set_compression(png::Compression::Fast);
-        let mut w = enc.write_header().map_err(|e| e.to_string())?;
-        w.write_image_data(rgba).map_err(|e| e.to_string())?;
-    }
-    Ok(buf)
-}
-
-fn data_url(png: &[u8]) -> String {
-    format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(png)
-    )
 }
 
 fn variant_resource(style: &VisualStyle, scheme: &str, size: &str) -> Res<String> {
@@ -220,40 +213,6 @@ struct ExportBitmapArg {
     path: String,
 }
 
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct LabelsArg {
-    active_window: Option<String>,
-    inactive_window: Option<String>,
-    start: Option<String>,
-    ok: Option<String>,
-    cancel: Option<String>,
-    apply: Option<String>,
-    option: Option<String>,
-    group: Option<String>,
-    tabs: Option<[String; 3]>,
-    states: Option<[String; 5]>,
-    user: Option<String>,
-    all_programs: Option<String>,
-    log_off: Option<String>,
-    turn_off: Option<String>,
-    programs: Option<Vec<String>>,
-    places: Option<Vec<String>>,
-    all_programs_menu: Option<Vec<String>>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct RenderArg {
-    scheme: String,
-    size: String,
-    scene: String,
-    width: u32,
-    height: u32,
-    #[serde(default)]
-    labels: LabelsArg,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SectionArg {
@@ -262,38 +221,6 @@ struct SectionArg {
     section: String,
     #[serde(default)]
     state: String,
-}
-
-fn labels(a: LabelsArg) -> Labels {
-    let mut l = Labels::default();
-    macro_rules! take {
-        ($($f:ident),*) => { $( if let Some(v) = a.$f { l.$f = v; } )* };
-    }
-    take!(
-        active_window,
-        inactive_window,
-        start,
-        ok,
-        cancel,
-        apply,
-        option,
-        group,
-        tabs,
-        states,
-        user,
-        all_programs,
-        log_off,
-        turn_off,
-        programs,
-        places,
-        all_programs_menu
-    );
-    l.clock = {
-        // Local wall-clock time is not available without extra crates; a
-        // fixed time keeps screenshots reproducible anyway.
-        "12:00".into()
-    };
-    l
 }
 
 fn adjust_for(style: &VisualStyle, o: &RecolorArg) -> Res<Adjust> {
@@ -355,12 +282,12 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             to(summary(&s))
         }
         "close" => {
-            *s = Session::default();
+            s.close();
             to(summary(&s))
         }
         "ini" => {
             let a: VariantArg = arg(&args)?;
-            let style = s.view().ok_or("no style open")?;
+            let style = &s.view().ok_or("no style open")?.style;
             let resource = variant_resource(style, &a.scheme, &a.size)?;
             let doc = style
                 .ini(&resource)
@@ -386,7 +313,7 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             Ok(json!({ "resource": resource, "sections": sections }))
         }
         "bitmaps" => {
-            let style = s.view().ok_or("no style open")?;
+            let style = &s.view().ok_or("no style open")?.style;
             let mut out: Vec<Value> = style
                 .bitmap_names()
                 .into_iter()
@@ -401,7 +328,7 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
         }
         "bitmap" => {
             let a: BitmapArg = arg(&args)?;
-            let style = s.view().ok_or("no style open")?;
+            let style = &s.view().ok_or("no style open")?.style;
             let mut dib = style.bitmap(&a.name).map_err(|e| e.to_string())?;
             if let Some(k) = a.transparent.as_deref().and_then(Rgb::parse_hex) {
                 for px in dib.rgba.chunks_exact_mut(4) {
@@ -421,51 +348,13 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
         }
         "render" => {
             let a: RenderArg = arg(&args)?;
-            let style = s.view().ok_or("no style open")?;
-            let kind = match a.scene.as_str() {
-                "controls" => SceneKind::Controls,
-                "startmenu" => SceneKind::StartMenu,
-                _ => SceneKind::Desktop,
-            };
-            let sc = render_scene(
-                style,
-                &a.scheme,
-                &a.size,
-                kind,
-                a.width,
-                a.height,
-                &labels(a.labels),
-            )?;
-            let png = png_bytes(sc.canvas.width, sc.canvas.height, &sc.canvas.rgba)?;
-            let regions: Vec<Value> = sc
-                .regions
-                .iter()
-                .map(|r| json!({ "x": r.rect.x, "y": r.rect.y, "w": r.rect.w, "h": r.rect.h, "section": r.section, "state": r.state }))
-                .collect();
-            let texts: Vec<Value> = sc
-                .texts
-                .iter()
-                .map(|t| {
-                    json!({
-                        "x": t.rect.x, "y": t.rect.y, "w": t.rect.w, "h": t.rect.h,
-                        "text": t.text,
-                        "font": { "family": t.font.family, "size": t.font.size, "bold": t.font.bold, "italic": t.font.italic },
-                        "color": t.color.hex(),
-                        "shadow": t.shadow.map(|(c, dx, dy)| json!({ "color": c.hex(), "dx": dx, "dy": dy })),
-                        "align": match t.align { Align::Left => "left", Align::Center => "center", Align::Right => "right" },
-                    })
-                })
-                .collect();
-            Ok(json!({
-                "width": sc.canvas.width, "height": sc.canvas.height,
-                "png": data_url(&png), "regions": regions, "texts": texts,
-                "revision": s.revision,
-            }))
+            let doc = s.view().ok_or("no style open")?;
+            scene::render(doc, a, s.revision)
         }
         "section" => {
             // Effective properties of one section with their origin, for the inspector.
             let a: SectionArg = arg(&args)?;
-            let style = s.view().ok_or("no style open")?;
+            let style = &s.view().ok_or("no style open")?.style;
             let resource = variant_resource(style, &a.scheme, &a.size)?;
             let doc = style
                 .ini(&resource)
@@ -498,7 +387,8 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
         }
         "set_value" => {
             let a: SetValueArg = arg(&args)?;
-            s.edit(|style| {
+            s.edit(|doc| {
+                let style = &mut doc.style;
                 let resources: Vec<String> = if a.all_sizes && !a.scheme.is_empty() {
                     style
                         .variants()
@@ -521,7 +411,8 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
         }
         "set_names" => {
             let a: NamesArg = arg(&args)?;
-            s.edit(|style| {
+            s.edit(|doc| {
+                let style = &mut doc.style;
                 if let Some(n) = a.name.as_deref().filter(|n| !n.trim().is_empty()) {
                     style.set_display_name(n.trim());
                 }
@@ -539,18 +430,17 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
         "preview_recolor" => {
             let a: RecolorArg = arg(&args)?;
             let base = s.current().ok_or("no style open")?.clone();
-            let adjust = adjust_for(&base, &a)?;
+            let adjust = adjust_for(&base.style, &a)?;
             let mut preview = base;
-            let rep = preview
-                .recolor_scheme(&a.scheme, &adjust)
-                .map_err(|e| e.to_string())?;
+            let (rep, shell) = preview.recolor_scheme(&a.scheme, &adjust)?;
+            let shell = shell.unwrap_or_default();
             s.set_preview(preview);
             Ok(json!({
                 "summary": summary(&s),
                 "shift": adjust.hue_shift,
                 "sourceHue": rep.source_hue,
-                "bitmapsChanged": rep.bitmaps_changed,
-                "iniValuesChanged": rep.ini_values_changed,
+                "bitmapsChanged": rep.bitmaps_changed + shell.bitmaps_changed,
+                "valuesChanged": rep.ini_values_changed + shell.ui_values_changed + shell.strings_changed,
             }))
         }
         "commit_preview" => {
@@ -569,14 +459,54 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             s.redo();
             to(summary(&s))
         }
-        "save" => {
+        "save_project" => {
             let a: PathArg = arg(&args)?;
-            s.save_as(a.path.into())?;
+            s.save_project(a.path.into())?;
             to(summary(&s))
+        }
+        "save_style" => {
+            let a: PathArg = arg(&args)?;
+            let saved = s.save_style(a.path.into())?;
+            Ok(json!({
+                "summary": summary(&s),
+                "copy": saved.copy,
+                "withoutExplorerBar": saved.without_explorer_bar,
+                "withoutDesktop": saved.without_desktop,
+            }))
+        }
+        "looks" => Ok(theme::looks()),
+        "render_look" => scene::render(&theme::generate(arg(&args)?)?, arg(&args)?, 0),
+        "generate" => {
+            s.start(theme::generate(arg(&args)?)?);
+            to(summary(&s))
+        }
+        "preview_generate" => {
+            let base = s.current().ok_or("no style open")?;
+            let preview = theme::regenerate(base, arg(&args)?)?;
+            s.set_preview(preview);
+            to(summary(&s))
+        }
+        "explorer_part" => {
+            let a: explorer::PartArg = arg(&args)?;
+            explorer::part(s.view().ok_or("no style open")?, &a)
+        }
+        "set_explorer_value" => {
+            let a: explorer::ValueArg = arg(&args)?;
+            s.edit(|doc| explorer::set_value(doc, &a))?;
+            to(summary(&s))
+        }
+        "set_desktop" => {
+            let a: theme::DesktopArg = arg(&args)?;
+            s.edit(|doc| theme::set_desktop(doc, a))?;
+            to(summary(&s))
+        }
+        "export_theme" => {
+            let a: theme::ExportArg = arg(&args)?;
+            theme::export(s.current().ok_or("no style open")?, &a)
         }
         "export_bitmap" => {
             let a: ExportBitmapArg = arg(&args)?;
-            let style = s.view().ok_or("no style open")?;
+            let style = &s.view().ok_or("no style open")?.style;
             let dib = style.bitmap(&a.name).map_err(|e| e.to_string())?;
             let bytes = if a.path.to_ascii_lowercase().ends_with(".bmp") {
                 dib.to_bmp_file()
@@ -594,7 +524,8 @@ pub fn dispatch(state: &AppState, cmd: &str, args: Value) -> Res<Value> {
             } else {
                 Dib::decode(&bytes).map_err(|e| e.to_string())?
             };
-            s.edit(|style| {
+            s.edit(|doc| {
+                let style = &mut doc.style;
                 let old = style.bitmap(&a.name).map_err(|e| e.to_string())?;
                 if (old.width, old.height) != (new.width, new.height) {
                     return Err(format!(

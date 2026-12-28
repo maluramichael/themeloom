@@ -3709,6 +3709,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "themeloom-core",
+ "themeloom-project",
  "themeloom-testdata",
 ]
 

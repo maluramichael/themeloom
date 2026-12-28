@@ -1,9 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { call } from "./api";
-import { baseName, confirmDialog, pickImage, pickImageSave, pickSave, pickStyle, recentFiles, rememberFile } from "./files";
+import {
+  baseName,
+  confirmDialog,
+  folderOf,
+  pickDesktopFile,
+  pickImage,
+  pickImageSave,
+  pickProject,
+  pickSave,
+  pickStyle,
+  pickTarget,
+  recentFiles,
+  rememberFile,
+  ZIP_FILTER,
+} from "./files";
 
 let toastId = 0;
+
+/** File name for a document, without characters Windows refuses. */
+const fileNameOf = (s) => (s.name || "").replace(/[\\/:*?"<>|]+/g, "").trim() || "Theme";
 
 /** All document state and actions of the app in one place. */
 export function useThemeloom() {
@@ -14,7 +31,10 @@ export function useThemeloom() {
   const [scene, setScene] = useState("desktop");
   const [selection, setSelection] = useState(null); // { section, state }
   const [bitmap, setBitmap] = useState(null); // resource name
-  const [recolorOpen, setRecolorOpen] = useState(false);
+  const [drawer, setDrawer] = useState(null); // "recolor" or "generate"
+  const [exportOpen, setExportOpen] = useState(false);
+  const [looks, setLooks] = useState(null);
+  const [look, setLook] = useState(null); // settings of the generator
   const [xpOpen, setXpOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [recent, setRecent] = useState(recentFiles);
@@ -62,6 +82,13 @@ export function useThemeloom() {
         setSummary({ open: false });
         fail(t("errors.generic"), e);
       });
+    call("looks")
+      .then((l) => {
+        setLooks(l);
+        setLook((old) => old || l?.presets[0].look || null);
+      })
+      // Without a backend the summary has already said so.
+      .catch(() => {});
   }, [fail, t]);
 
   // Keep scheme/size valid for the open document.
@@ -83,6 +110,13 @@ export function useThemeloom() {
     );
   }, [t]);
 
+  const showNew = useCallback(() => {
+    setSelection(null);
+    setBitmap(null);
+    setDrawer(null);
+    setScene("desktop");
+  }, []);
+
   const openPath = useCallback(
     async (path) => {
       if (!path) return;
@@ -91,52 +125,139 @@ export function useThemeloom() {
       const s = await run("open", { path }, t("errors.open"));
       setBusy(false);
       if (s?.open) {
-        setRecent(rememberFile(path));
-        setSelection(null);
-        setBitmap(null);
-        setRecolorOpen(false);
-        setScene("desktop");
+        // The backend's path: a theme.toml stands for its folder.
+        setRecent(rememberFile(s.path || path));
+        showNew();
       }
     },
-    [confirmDiscard, run, t],
+    [confirmDiscard, run, showNew, t],
+  );
+
+  /** Draws a new style with the settings of the generator. */
+  const generate = useCallback(
+    async (name) => {
+      if (!(await confirmDiscard())) return;
+      setBusy(true);
+      const s = await run("generate", { name, look });
+      setBusy(false);
+      if (s?.open) showNew();
+    },
+    [confirmDiscard, look, run, showNew],
   );
 
   const openDialog = useCallback(async () => {
     const p = await pickStyle(t("welcome.title"));
-    if (p) openPath(p);
+    if (p) await openPath(p);
+  }, [openPath, t]);
+
+  const openProjectDialog = useCallback(async () => {
+    const p = await pickProject(t("welcome.projectTitle"));
+    if (p) await openPath(p);
   }, [openPath, t]);
 
   const close = useCallback(async () => {
     if (!(await confirmDiscard())) return;
     await run("close");
-    setSelection(null);
-    setBitmap(null);
-    setRecolorOpen(false);
-  }, [confirmDiscard, run]);
+    showNew();
+  }, [confirmDiscard, run, showNew]);
 
   const undo = useCallback(() => run("undo"), [run]);
   const redo = useCallback(() => run("redo"), [run]);
 
+  /** Only what is applied can be written, so an open preview counts as applied. */
+  const applyPreview = useCallback(async () => {
+    if (summaryRef.current?.previewing) await run("commit_preview");
+  }, [run]);
+
+  const writeProject = useCallback(
+    async (path) => {
+      await applyPreview();
+      const s = await run("save_project", { path }, t("errors.save"));
+      if (!s) return;
+      setRecent(rememberFile(path));
+      toast("ok", t("save.done", { file: baseName(path) }));
+    },
+    [applyPreview, run, t, toast],
+  );
+
+  const saveProject = useCallback(async () => {
+    const s = summaryRef.current;
+    if (!s?.open) return;
+    const path = await pickTarget(t("save.projectTitle"), folderOf(s.path) + fileNameOf(s));
+    if (path) await writeProject(path);
+  }, [t, writeProject]);
+
+  const saveStyle = useCallback(async () => {
+    const s = summaryRef.current;
+    if (!s?.open) return;
+    const path = await pickSave(t("save.title"), `${folderOf(s.path)}${fileNameOf(s)}.msstyles`);
+    if (!path) return;
+    await applyPreview();
+    try {
+      const res = await call("save_style", { path });
+      setSummary(res.summary);
+      // A copy can be opened later just as well.
+      setRecent(rememberFile(path));
+      toast("ok", t("save.done", { file: baseName(path) }), t("save.unsignedHint"));
+      if (res.withoutExplorerBar) toast("error", t("save.withoutExplorerBar"), t("save.withoutExplorerBarHint"));
+      if (res.withoutDesktop && !res.copy) toast("error", t("save.withoutDesktop"), t("save.withoutDesktopHint"));
+    } catch (e) {
+      fail(t("errors.save"), e);
+    }
+  }, [applyPreview, fail, t, toast]);
+
+  /** A project is saved where it is. A style always asks for a file name, so
+   * nobody overwrites an original by accident. */
   const save = useCallback(async () => {
     const s = summaryRef.current;
     if (!s?.open) return;
-    const suggested = (s.name || "Theme").replace(/[\\/:*?"<>|]+/g, "") + ".msstyles";
-    const dir = s.path ? s.path.replace(/[\\/][^\\/]*$/, "") : "";
-    const path = await pickSave(t("save.title"), dir ? `${dir}/${suggested}` : suggested);
-    if (!path) return;
-    if (s.previewing) await call("commit_preview").catch(() => {});
-    const res = await run("save", { path });
-    if (res) {
-      setRecent(rememberFile(path));
-      toast("ok", t("save.done", { file: baseName(path) }), t("save.unsignedHint"));
-    }
-  }, [run, t, toast]);
+    if (s.kind !== "project") await saveStyle();
+    else if (s.path) await writeProject(s.path);
+    else await saveProject();
+  }, [saveProject, saveStyle, writeProject]);
+
+  const openExport = useCallback(() => setExportOpen(true), []);
+  const closeExport = useCallback(() => setExportOpen(false), []);
+
+  const setDesktop = useCallback((args) => run("set_desktop", args), [run]);
+  const pickDesktop = useCallback(
+    async (slot, key) => {
+      const path = await pickDesktopFile(t(`export.pick.${slot}`), slot);
+      if (path) await setDesktop({ slot, key, path });
+    },
+    [setDesktop, t],
+  );
+
+  const exportTheme = useCallback(
+    async ({ zip, installer }) => {
+      const s = summaryRef.current;
+      const target = folderOf(s.path) + fileNameOf(s) + (zip ? ".zip" : ` ${t("export.folderSuffix")}`);
+      const picked = await pickTarget(t(zip ? "export.zipTitle" : "export.folderTitle"), target, zip ? [ZIP_FILTER] : []);
+      if (!picked) return;
+      // The ending decides what gets written.
+      const path = zip && !/\.zip$/i.test(picked) ? `${picked}.zip` : picked;
+      await applyPreview();
+      setBusy(true);
+      try {
+        await call("export_theme", { path, installer });
+        setExportOpen(false);
+        toast("ok", t("export.done", { file: baseName(path) }), t(installer ? "export.doneInstaller" : "export.doneByHand"));
+      } catch (e) {
+        fail(t("export.failed"), e);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [applyPreview, fail, t, toast],
+  );
 
   const setValue = useCallback(
     (section, key, value, { allSizes = false } = {}) =>
       run("set_value", { scheme, size, section, key, value, allSizes }),
     [run, scheme, size],
   );
+
+  const setExplorerValue = useCallback((args) => run("set_explorer_value", { scheme, ...args }), [run, scheme]);
 
   const setNames = useCallback((args) => run("set_names", args), [run]);
 
@@ -154,6 +275,7 @@ export function useThemeloom() {
     },
     [fail, scheme, t],
   );
+  const previewLook = useCallback((l) => run("preview_generate", { look: l }), [run]);
   const commitPreview = useCallback(() => run("commit_preview"), [run]);
   const cancelPreview = useCallback(() => run("cancel_preview"), [run]);
 
@@ -201,8 +323,19 @@ export function useThemeloom() {
     select,
     bitmap,
     selectBitmap,
-    recolorOpen,
-    setRecolorOpen,
+    drawer,
+    setDrawer,
+    looks,
+    look,
+    setLook,
+    generate,
+    previewLook,
+    exportOpen,
+    openExport,
+    closeExport,
+    exportTheme,
+    setDesktop,
+    pickDesktop,
     xpOpen,
     setXpOpen,
     toasts,
@@ -215,11 +348,15 @@ export function useThemeloom() {
     run,
     openPath,
     openDialog,
+    openProjectDialog,
     close,
     undo,
     redo,
     save,
+    saveStyle,
+    saveProject,
     setValue,
+    setExplorerValue,
     setNames,
     previewRecolor,
     commitPreview,

@@ -145,6 +145,28 @@ impl UiFile {
             .collect()
     }
 
+    /// Replaces the value [`Sheet::get`] finds for this property. Other
+    /// elements that share the rule change with it.
+    pub fn set_value(&mut self, of: &Selector, property: &str, value: &str) -> Result<(), String> {
+        let value = value.trim();
+        let plain = value.chars().all(|c| c == ' ' || c.is_ascii_graphic());
+        if value.is_empty() || !plain || value.contains([';', '{', '}', '<', '>']) {
+            return Err(format!("{value:?} does not work as a value here"));
+        }
+        if value.contains("/*") || value.contains("*/") {
+            return Err("a value cannot contain a comment".into());
+        }
+        let sheet = self.sheet(&of.sheet);
+        let sheet = sheet.ok_or_else(|| format!("no <style resid={}>", of.sheet))?;
+        let found = sheet.find(&of.element, &of.id, &of.states(), property);
+        let at = found
+            .ok_or_else(|| format!("no rule sets {property}"))?
+            .at
+            .clone();
+        self.text.splice(at, value.bytes());
+        Ok(())
+    }
+
     /// The rules of `<style resid=name>`.
     pub fn sheet(&self, name: &str) -> Option<Sheet> {
         let text = without_comments(&self.text);
@@ -160,11 +182,39 @@ impl UiFile {
                 .and_then(|(_, r)| r.trim_start().strip_prefix('='))
                 .map(|r| r.trim().trim_matches('"'));
             if id == Some(name.to_ascii_lowercase().as_str()) {
-                return Some(Sheet::parse(&text[open + 1..end]));
+                return Some(Sheet::parse(&text[open + 1..end], open + 1));
             }
             from = end;
         }
         None
+    }
+}
+
+/// One element of a sheet in some states, as the regions of
+/// [`crate::render::render_explorer_bar`] name it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Selector {
+    pub sheet: String,
+    pub element: String,
+    pub id: String,
+    states: Vec<String>,
+}
+
+impl Selector {
+    /// Reads `sheet.element#id` and states separated by spaces.
+    pub fn parse(section: &str, states: &str) -> Option<Selector> {
+        let (sheet, rest) = section.split_once('.')?;
+        let (element, id) = rest.split_once('#')?;
+        Some(Selector {
+            sheet: sheet.into(),
+            element: element.into(),
+            id: id.into(),
+            states: states.split_whitespace().map(String::from).collect(),
+        })
+    }
+
+    fn states(&self) -> Vec<&str> {
+        self.states.iter().map(String::as_str).collect()
     }
 }
 
@@ -179,13 +229,25 @@ struct Rule {
     element: String,
     id: Option<String>,
     states: Vec<String>,
-    values: Vec<(String, String)>,
+    values: Vec<Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Value {
+    property: String,
+    text: String,
+    /// Where the value stands in the text of the file.
+    at: Range<usize>,
 }
 
 impl Sheet {
-    fn parse(text: &str) -> Sheet {
+    /// `offset` is the position of `text` in the file.
+    fn parse(text: &str, offset: usize) -> Sheet {
         let mut rules = Vec::new();
+        let mut next = offset;
         for block in text.split('}') {
+            let start = next;
+            next += block.len() + 1;
             let Some((selector, body)) = block.split_once('{') else {
                 continue;
             };
@@ -208,11 +270,18 @@ impl Sheet {
                     _ => rule.states.push(p.to_string()),
                 }
             }
+            let mut at = start + block.len() - body.len();
             for line in body.split(';') {
                 if let Some((k, v)) = line.split_once(':') {
-                    rule.values
-                        .push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
+                    let lead = v.len() - v.trim_start().len();
+                    let from = at + k.len() + 1 + lead;
+                    rule.values.push(Value {
+                        property: k.trim().to_ascii_lowercase(),
+                        text: v.trim().to_string(),
+                        at: from..from + v.trim().len(),
+                    });
                 }
+                at += line.len() + 1;
             }
             rules.push(rule);
         }
@@ -222,17 +291,42 @@ impl Sheet {
     /// Value of a property for an element with this id in these states. The
     /// most specific rule wins, the later one among equals.
     pub fn get(&self, element: &str, id: &str, states: &[&str], property: &str) -> Option<&str> {
-        self.rules
-            .iter()
-            .filter(|r| {
-                r.element.eq_ignore_ascii_case(element)
-                    && r.id.as_ref().map_or(true, |i| i.eq_ignore_ascii_case(id))
-                    && r.states.iter().all(|s| states.contains(&s.as_str()))
-            })
-            .filter_map(|r| {
-                let value = r.values.iter().rev().find(|(k, _)| k == property)?;
-                Some(((r.id.is_some(), r.states.len()), value.1.as_str()))
-            })
+        self.find(element, id, states, property)
+            .map(|v| v.text.as_str())
+    }
+
+    /// Every property an element has, with its value, in the order of the text.
+    pub fn properties(&self, of: &Selector) -> Vec<(&str, &str)> {
+        let states = of.states();
+        let mut out: Vec<(&str, &str)> = Vec::new();
+        for (_, v) in self.matching(&of.element, &of.id, &states) {
+            if out.iter().all(|(p, _)| *p != v.property) {
+                let value = self.get(&of.element, &of.id, &states, &v.property);
+                out.push((&v.property, value.unwrap_or_default()));
+            }
+        }
+        out
+    }
+
+    /// Values of the rules that apply, with the rank of their rule.
+    fn matching(&self, element: &str, id: &str, states: &[&str]) -> Vec<((bool, usize), &Value)> {
+        let applies = |r: &&Rule| {
+            r.element.eq_ignore_ascii_case(element)
+                && r.id.as_ref().map_or(true, |i| i.eq_ignore_ascii_case(id))
+                && r.states.iter().all(|s| states.contains(&s.as_str()))
+        };
+        let rules = self.rules.iter().filter(applies);
+        let values = rules.flat_map(|r| {
+            let rank = (r.id.is_some(), r.states.len());
+            r.values.iter().map(move |v| (rank, v))
+        });
+        values.collect()
+    }
+
+    fn find(&self, element: &str, id: &str, states: &[&str], property: &str) -> Option<&Value> {
+        self.matching(element, id, states)
+            .into_iter()
+            .filter(|(_, v)| v.property == property)
             .max_by_key(|(rank, _)| *rank)
             .map(|(_, v)| v)
     }
@@ -307,18 +401,19 @@ fn numbers(t: &[u8], range: Range<usize>) -> Option<Vec<(u8, Range<usize>)>> {
     Some(out)
 }
 
+/// The text with spaces in place of comments and `?` for anything that is not
+/// ASCII, so every position is the same as in the file.
 fn without_comments(t: &[u8]) -> String {
-    let mut out = Vec::with_capacity(t.len());
-    let mut i = 0;
-    while i < t.len() {
+    let mut out = String::with_capacity(t.len());
+    while out.len() < t.len() {
+        let i = out.len();
         if t[i..].starts_with(b"/*") {
-            i = comment_end(t, i);
+            out.extend(std::iter::repeat(' ').take(comment_end(t, i) - i));
         } else {
-            out.push(t[i]);
-            i += 1;
+            out.push(if t[i].is_ascii() { t[i].into() } else { '?' });
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 #[cfg(test)]
@@ -366,6 +461,41 @@ mod tests {
             .replace("RGB (198, 211,247)", "RGB (1, 20,0)")
             .replace("argb(0, 99,117,214)", "argb(0, 200,7,8)");
         assert_eq!(String::from_utf8_lossy(f.as_bytes()), want);
+    }
+
+    #[test]
+    fn sets_a_value_where_it_stands() {
+        let list = Selector::parse("pane.element#list", "").unwrap();
+        let selected = Selector::parse("pane.element#list", "selected").unwrap();
+        let mut f = UiFile::new([b"/* \xe4 */", TEXT.as_bytes()].concat());
+        let before = f.as_bytes().to_vec();
+        f.set_value(&selected, "bordercolor", "rgb(1,2,3)").unwrap();
+        f.set_value(&list, "bordercolor", " rgb(4,5,6) ").unwrap();
+        let s = f.sheet("pane").unwrap();
+        assert_eq!(
+            s.properties(&selected),
+            [
+                (
+                    "background",
+                    s.get("element", "list", &[], "background").unwrap()
+                ),
+                ("bordercolor", "rgb(1,2,3)"),
+            ]
+        );
+        assert_eq!(
+            s.get("element", "list", &[], "bordercolor"),
+            Some("rgb(4,5,6)")
+        );
+        let text = f.as_bytes().to_vec();
+        assert!(f.set_value(&list, "padding", "1").is_err(), "no such rule");
+        for bad in ["", "red; x: y", "a } b", "/* x", "\u{e4}", "a\nb"] {
+            assert!(f.set_value(&list, "bordercolor", bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(f.as_bytes(), text);
+        f.set_value(&selected, "bordercolor", "white").unwrap();
+        f.set_value(&list, "bordercolor", "RGB (198, 211,247)")
+            .unwrap();
+        assert_eq!(f.as_bytes(), before);
     }
 
     #[test]

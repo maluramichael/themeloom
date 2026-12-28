@@ -62,12 +62,24 @@ impl Project {
         (style, shells)
     }
 
+    /// A style whose INI names an image it does not have fails to load on XP.
+    pub fn check_images(&self) -> Result<(), String> {
+        let missing = self.style.missing_images().map_err(|e| e.to_string())?;
+        if missing.is_empty() {
+            return Ok(());
+        }
+        Err(format!(
+            "INI refers to missing images: {}",
+            missing.join(", ")
+        ))
+    }
+
     /// Writes an unsigned style file and its Explorer bars.
     pub fn export(&self, output: &Path) -> Res<ExportReport> {
         let name = output.file_name().unwrap_or_default().to_string_lossy();
         let (style, shells) = self.stamped_files(&name);
         let bytes = style.to_bytes();
-        fs::write(output, &bytes).map_err(at(output))?;
+        write_file(output, &bytes)?;
         let mut rep = ExportReport {
             bytes: bytes.len(),
             ..Default::default()
@@ -83,11 +95,24 @@ impl Project {
             let dir = folder_of(output).join(SHELL_DIR).join(scheme);
             let file = dir.join(FILE_NAME);
             fs::create_dir_all(&dir).map_err(at(&dir))?;
-            fs::write(&file, shell.to_bytes()).map_err(at(&file))?;
+            write_file(&file, &shell.to_bytes())?;
             rep.shellstyles.push(file);
         }
         Ok(rep)
     }
+}
+
+/// Writes next to the target first, so a failed write never leaves half a
+/// file behind.
+pub(crate) fn write_file(path: &Path, data: &[u8]) -> Res<()> {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".themeloom-tmp");
+    let tmp = path.with_file_name(name);
+    let done = fs::write(&tmp, data).and_then(|()| fs::rename(&tmp, path));
+    done.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        at(path)(e)
+    })
 }
 
 fn folder_of(file: &Path) -> PathBuf {

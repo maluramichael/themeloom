@@ -16,10 +16,38 @@ export async function pickStyle(title) {
   return typeof p === "string" ? p : null;
 }
 
+export async function pickProject(title) {
+  if (!inTauri) return window.prompt(title, localStorage.getItem("themeloom.lastPath") || "") || null;
+  const { open } = await dialog();
+  const p = await open({ title, multiple: false, directory: true });
+  return typeof p === "string" ? p : null;
+}
+
 export async function pickSave(title, defaultPath) {
+  return pickTarget(title, defaultPath, [STYLE_FILTER]);
+}
+
+/** Where to write something new. A folder has no filter. */
+export async function pickTarget(title, defaultPath, filters = []) {
   if (!inTauri) return window.prompt(title, defaultPath) || null;
   const { save } = await dialog();
-  return (await save({ title, defaultPath, filters: [STYLE_FILTER] })) || null;
+  return (await save({ title, defaultPath, filters })) || null;
+}
+
+export const ZIP_FILTER = { name: "ZIP", extensions: ["zip"] };
+
+/** File types XP takes for wallpaper, cursors and sounds. */
+const DESKTOP_FILTERS = {
+  wallpaper: { name: "BMP / JPEG", extensions: ["bmp", "jpg", "jpeg"] },
+  cursor: { name: "CUR / ANI", extensions: ["cur", "ani"] },
+  sound: { name: "WAV", extensions: ["wav"] },
+};
+
+export async function pickDesktopFile(title, slot) {
+  if (!inTauri) return window.prompt(title, "") || null;
+  const { open } = await dialog();
+  const p = await open({ title, multiple: false, filters: [DESKTOP_FILTERS[slot]] });
+  return typeof p === "string" ? p : null;
 }
 
 export async function pickImage(title) {
@@ -70,6 +98,15 @@ export function rememberFile(path) {
 
 export function baseName(path) {
   return path.split(/[\\/]/).pop();
+}
+
+/** Folder of a path, with the separator at its end; empty if it has none. */
+export function folderOf(path) {
+  return /^.*[\\/]/.exec(path || "")?.[0] || "";
+}
+
+export function isStyleFile(path) {
+  return /\.msstyles$/i.test(path);
 }
 
 /** Yes/no question; native dialog in Tauri. */

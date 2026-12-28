@@ -5,12 +5,16 @@
   },
   "welcome": {
     "title": "Visual Style öffnen",
-    "drop": "Zieh eine .msstyles-Datei hierher",
+    "drop": "Zieh eine .msstyles-Datei oder einen Projektordner hierher",
     "or": "oder",
-    "open": "Datei auswählen",
+    "open": "Style auswählen",
     "recent": "Zuletzt geöffnet",
-    "hint": "Themeloom liest jeden XP-Style, auch die signierten von Microsoft. Gespeichert wird immer als neue, unsignierte Datei.",
-    "noRecent": "Noch nichts geöffnet."
+    "hint": "Themeloom liest jeden XP-Style, auch die signierten von Microsoft. Ein Projekt ist ein Ordner mit Text- und PNG-Dateien, der gut in git passt.",
+    "noRecent": "Noch nichts geöffnet.",
+    "openStyle": "Style öffnen …",
+    "openProject": "Projektordner öffnen …",
+    "projectTitle": "Projektordner öffnen",
+    "export": "Theme exportieren …"
   },
   "top": {
     "scheme": "Farbschema",
@@ -18,17 +22,23 @@
     "undo": "Rückgängig",
     "redo": "Wiederholen",
     "recolor": "Umfärben",
-    "save": "Speichern unter …",
+    "save": "Speichern",
     "open": "Öffnen …",
     "close": "Schließen",
     "unsaved": "Ungespeicherte Änderungen",
     "signed": "Von Microsoft signiert. Beim Speichern entsteht eine unsignierte Kopie.",
-    "language": "Sprache"
+    "language": "Sprache",
+    "generate": "Generator",
+    "export": "Exportieren",
+    "saveAs": "Speichern als",
+    "saveProject": "Als Projektordner speichern …",
+    "saveStyle": "Als .msstyles speichern …"
   },
   "stage": {
     "desktop": "Desktop",
     "controls": "Steuerelemente",
     "startmenu": "Startmenü",
+    "explorerbar": "Explorer-Leiste",
     "bitmap": "Bild",
     "zoom": "Zoom",
     "rendering": "Zeichne …",
@@ -112,12 +122,18 @@
   "save": {
     "title": "Visual Style speichern",
     "done": "Gespeichert: {{file}}",
-    "unsignedHint": "XP lädt unsignierte Styles nur mit gepatchter uxtheme.dll."
+    "unsignedHint": "XP lädt unsignierte Styles nur mit gepatchter uxtheme.dll.",
+    "projectTitle": "Projektordner speichern",
+    "withoutExplorerBar": "Ohne Explorer-Leiste gespeichert",
+    "withoutExplorerBarHint": "Der Shell-Ordner dort gehört zu einem anderen Style. Speichere in einen eigenen Ordner oder als Projekt.",
+    "withoutDesktop": "Ohne Hintergrundbild, Mauszeiger und Sounds gespeichert",
+    "withoutDesktopHint": "Eine .msstyles-Datei kann sie nicht enthalten. Speichere als Projekt oder exportiere das Theme."
   },
   "errors": {
     "open": "Öffnen fehlgeschlagen",
     "generic": "Das hat nicht geklappt",
-    "backend": "Keine Verbindung zum Themeloom-Kern. Im Browser muss der Dev-Server laufen."
+    "backend": "Keine Verbindung zum Themeloom-Kern. Im Browser muss der Dev-Server laufen.",
+    "save": "Speichern fehlgeschlagen"
   },
   "bitmap": {
     "replaceTitle": "Bild ersetzen (PNG oder BMP, gleiche Größe)",
@@ -181,7 +197,38 @@
       "Outlook Express",
       "Windows Media Player",
       "Remoteunterstützung"
-    ]
+    ],
+    "explorer": {
+      "special": {
+        "title": "Bildaufgaben",
+        "items": [
+          "Als Diashow anzeigen",
+          "Bilder drucken",
+          "Auf CD kopieren"
+        ]
+      },
+      "tasks": {
+        "title": "Dateiaufgaben",
+        "items": [
+          "Neuer Ordner",
+          "Ordner freigeben"
+        ]
+      },
+      "places": {
+        "title": "Andere Orte",
+        "items": [
+          "Eigene Dateien",
+          "Arbeitsplatz",
+          "Netzwerk"
+        ]
+      },
+      "details": "Details",
+      "page": [
+        "Systemordner",
+        "Diese Dateien sind ausgeblendet.",
+        "Inhalt dieses Ordners anzeigen"
+      ]
+    }
   },
   "confirm": {
     "discardTitle": "Ungespeicherte Änderungen",
@@ -211,7 +258,124 @@
       "Ersetze C:\\WINDOWS\\system32\\uxtheme.dll. Im laufenden System ist sie in Benutzung: Tausch beim Neustart (MoveFileEx mit AllowProtectedRenames=1 in HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager) oder per Wiederherstellungskonsole.",
       "Starte neu und öffne deinen Style per Doppelklick."
     ],
-    "note": "Unterstützt: uxtheme.dll 6.0.2900.5512 (XP SP3). Andere Versionen lehnt Themeloom ab, statt zu raten.",
+    "note": "Unterstützt: uxtheme.dll 6.0.2900.5512 (XP SP3). Andere Versionen lehnt Themeloom ab, statt zu raten."
+  },
+  "dialog": {
     "close": "Schließen"
+  },
+  "explorer": {
+    "missing": "Keine Explorer-Leiste",
+    "missingHint": "Sie steckt nicht in der .msstyles-Datei. Themeloom liest sie aus Shell/{{scheme}}/shellstyle.dll daneben.",
+    "hint": "Regeln aus der shellstyle.dll. Eine Änderung gilt für alles, was dieselbe Regel benutzt.",
+    "noRules": "Für dieses Teil gibt es keine Regeln."
+  },
+  "generator": {
+    "title": "Neuen Style zeichnen",
+    "intro": "Fenster, Taskleiste, Startmenü und alle Steuerelemente aus wenigen Angaben.",
+    "replaces": "Ersetzt alle Bilder, Farben und Farbschemata des Styles. Hintergrundbild, Mauszeiger und Sounds bleiben.",
+    "presets": "Vorlagen",
+    "presetNames": {
+      "glass": "Glas",
+      "flat": "Flach",
+      "neon": "Neon"
+    },
+    "color": "Farbe",
+    "brightness": "Helligkeit",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "gloss": "Glanz",
+    "radius": "Eckenradius",
+    "glow": "Leuchten",
+    "name": "Name des Styles",
+    "defaultName": "Mein Style",
+    "create": "Style anlegen"
+  },
+  "export": {
+    "title": "Theme exportieren",
+    "titleOf": "„{{name}}“ exportieren",
+    "intro": "Ein fertiges Theme für XP: Style, Explorer-Leiste, .theme-Datei, Hintergrundbild, Mauszeiger und Sounds.",
+    "source": "Was soll exportiert werden?",
+    "wallpaper": "Hintergrundbild",
+    "position": "Position des Hintergrundbilds",
+    "positions": {
+      "stretch": "Gestreckt",
+      "center": "Zentriert",
+      "tile": "Gekachelt"
+    },
+    "cursors": "Mauszeiger",
+    "sounds": "Sounds",
+    "default": "Windows-Standard",
+    "choose": "Wählen …",
+    "remove": "Entfernen",
+    "filesHint": "Die Dateien gehören zum Dokument und werden im Projekt mitgespeichert.",
+    "pick": {
+      "wallpaper": "Hintergrundbild wählen (BMP oder JPEG)",
+      "cursor": "Mauszeiger wählen (CUR oder ANI)",
+      "sound": "Sound wählen (WAV)"
+    },
+    "format": "Format",
+    "zip": "ZIP-Datei",
+    "zipHint": "Zum Weitergeben",
+    "folder": "Ordner",
+    "folderHint": "Neu oder leer",
+    "folderSuffix": "Theme",
+    "installer": "Mit Installer für XP",
+    "installerHint": "install.cmd kopiert das Theme an seinen Platz und trägt es unter „Software“ zum Entfernen ein.",
+    "run": "Exportieren …",
+    "zipTitle": "Theme als ZIP exportieren",
+    "folderTitle": "Theme in einen neuen Ordner exportieren",
+    "done": "Exportiert: {{file}}",
+    "doneInstaller": "Auf XP entpacken und install.cmd als Administrator starten.",
+    "doneByHand": "Den Inhalt auf XP nach C:\\WINDOWS\\Resources\\Themes kopieren.",
+    "failed": "Export fehlgeschlagen",
+    "cursorNames": {
+      "Arrow": "Normal",
+      "Help": "Hilfe",
+      "AppStarting": "Im Hintergrund beschäftigt",
+      "Wait": "Beschäftigt",
+      "Crosshair": "Präzision",
+      "IBeam": "Text",
+      "NWPen": "Handschrift",
+      "No": "Nicht verfügbar",
+      "SizeNS": "Größe senkrecht",
+      "SizeWE": "Größe waagerecht",
+      "SizeNWSE": "Größe diagonal ↘",
+      "SizeNESW": "Größe diagonal ↗",
+      "SizeAll": "Verschieben",
+      "UpArrow": "Alternative Auswahl",
+      "Hand": "Link"
+    },
+    "soundNames": {
+      "WindowsLogon": "Anmelden",
+      "WindowsLogoff": "Abmelden",
+      "SystemStart": "Windows starten",
+      "SystemExit": "Windows beenden",
+      ".Default": "Standardton",
+      "SystemAsterisk": "Stern (Information)",
+      "SystemExclamation": "Hinweis",
+      "SystemHand": "Kritischer Abbruch",
+      "SystemQuestion": "Frage",
+      "SystemNotification": "Systembenachrichtigung",
+      "AppGPFault": "Programmfehler",
+      "Open": "Programm öffnen",
+      "Close": "Programm schließen",
+      "Minimize": "Minimieren",
+      "Maximize": "Maximieren",
+      "RestoreDown": "Verkleinern",
+      "RestoreUp": "Wiederherstellen",
+      "MenuPopup": "Menü öffnen",
+      "MenuCommand": "Menübefehl",
+      "SystemStartMenu": "Startmenü",
+      "DeviceConnect": "Gerät angeschlossen",
+      "DeviceDisconnect": "Gerät entfernt",
+      "DeviceFail": "Gerät nicht erkannt",
+      "LowBatteryAlarm": "Akku schwach",
+      "MailBeep": "Neue E-Mail",
+      "PrintComplete": "Druck fertig",
+      "RingIn": "Eingehender Anruf",
+      "Ringout": "Ausgehender Anruf",
+      "Explorer/EmptyRecycleBin": "Papierkorb leeren",
+      "Explorer/Navigating": "Navigation im Explorer"
+    }
   }
 }

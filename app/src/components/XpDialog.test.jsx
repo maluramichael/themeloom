@@ -14,7 +14,7 @@ describe("XpDialog", () => {
     });
     vi.spyOn(window, "prompt").mockReturnValueOnce("/xp/uxtheme.dll").mockReturnValueOnce("/xp/uxtheme-patched.dll");
     const app = { fail: vi.fn() };
-    render(<XpDialog open onClose={() => {}} app={app} />);
+    render(<XpDialog onClose={() => {}} app={app} />);
     await userEvent.click(screen.getByTestId("xp-pick"));
     expect(await screen.findByText("Original")).toBeTruthy();
     await userEvent.click(screen.getByTestId("xp-write"));
@@ -29,7 +29,7 @@ describe("XpDialog", () => {
     });
     vi.spyOn(window, "prompt").mockReturnValueOnce("/x.dll");
     const app = { fail: vi.fn() };
-    render(<XpDialog open onClose={() => {}} app={app} />);
+    render(<XpDialog onClose={() => {}} app={app} />);
     await userEvent.click(screen.getByTestId("xp-pick"));
     expect(app.fail).toHaveBeenCalled();
   });

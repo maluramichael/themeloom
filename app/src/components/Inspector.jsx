@@ -2,64 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Download, ImageUp, Plus, RotateCcw } from "lucide-react";
 import { call } from "../lib/api";
-import { hexToIni, imageResourceName, iniToHex, parseMargins, propKind, splitSection } from "../lib/parts";
+import { imageResourceName, parseMargins, propKind, splitSection } from "../lib/parts";
 import { useBitmap } from "../lib/useBitmap";
-
-/** Text input that commits on Enter or blur, not on every keystroke. */
-function CommitInput({ value, onCommit, className = "", ...rest }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  const commit = () => {
-    if (v !== value) onCommit(v);
-  };
-  return (
-    <input
-      className={"field " + className}
-      value={v}
-      onChange={(e) => setV(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") e.currentTarget.blur();
-        if (e.key === "Escape") {
-          setV(value);
-          e.currentTarget.blur();
-        }
-      }}
-      {...rest}
-    />
-  );
-}
-
-function ColorEditor({ value, onCommit, label, compact = false }) {
-  const hex = iniToHex(value) || "#000000";
-  const [live, setLive] = useState(hex);
-  useEffect(() => setLive(hex), [hex]);
-  return (
-    <div className="flex items-center gap-2">
-      <label className="relative h-6 w-9 shrink-0 cursor-pointer overflow-hidden rounded-md border border-line-strong" title={label}>
-        <span className="absolute inset-0" style={{ background: live }} />
-        <input
-          type="color"
-          className="absolute inset-0 cursor-pointer opacity-0"
-          value={live}
-          onChange={(e) => setLive(e.target.value)}
-          onBlur={() => live !== hex && onCommit(hexToIni(live))}
-          aria-label={label}
-        />
-      </label>
-      <CommitInput
-        value={hex}
-        className="mono w-[86px]"
-        onCommit={(v) => {
-          const ini = hexToIni(v);
-          if (ini) onCommit(ini);
-        }}
-        aria-label={`${label} hex`}
-      />
-      {!compact && <span className="truncate font-mono text-[11px] text-faint">{value}</span>}
-    </div>
-  );
-}
+import { ColorEditor, CommitInput } from "./editors";
+import ExplorerInspector from "./ExplorerInspector";
 
 function MarginsEditor({ value, onCommit }) {
   const { t } = useTranslation();
@@ -355,7 +301,7 @@ function ThemeInspector({ app }) {
       </div>
       {colors.map((p) => (
         <div key={p.key} className="flex items-center gap-2 px-3 py-1.5">
-          <span className="w-[120px] shrink-0 truncate font-mono text-[11px] text-muted" title={p.key}>
+          <span className="w-[92px] shrink-0 truncate font-mono text-[11px] xl:w-[120px] text-muted" title={p.key}>
             {p.key}
           </span>
           <ColorEditor compact value={p.value} label={p.key} onCommit={(v) => app.setValue("SysMetrics", p.key, v, { allSizes: true })} />
@@ -368,11 +314,15 @@ function ThemeInspector({ app }) {
 
 export default function Inspector({ app }) {
   const { t } = useTranslation();
+  const bar = app.summary.schemes.find((s) => s.id === app.scheme)?.explorerBar;
+  // A part of the Explorer bar is gone once the scheme has none.
+  const sel = app.selection?.explorer && !bar ? null : app.selection;
+  const Section = sel?.explorer ? ExplorerInspector : SectionInspector;
   return (
-    <aside className="flex w-[300px] shrink-0 flex-col border-l border-line bg-panel" aria-label={t("inspector.title")}>
+    <aside className="flex w-[260px] shrink-0 flex-col border-l border-line bg-panel xl:w-[300px]" aria-label={t("inspector.title")}>
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-line px-3">
         <span className="section-title">{t("inspector.title")}</span>
-        {app.selection && (
+        {sel && (
           <button className="btn btn-ghost h-6 px-1.5 text-[12px]" onClick={() => app.select(null)} title="Esc">
             <RotateCcw size={13} />
             {t("inspector.theme")}
@@ -380,7 +330,7 @@ export default function Inspector({ app }) {
         )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {app.selection ? <SectionInspector key={app.selection.section} app={app} /> : <ThemeInspector app={app} />}
+        {sel ? <Section key={sel.section} app={app} /> : <ThemeInspector app={app} />}
       </div>
     </aside>
   );

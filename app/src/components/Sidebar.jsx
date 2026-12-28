@@ -154,7 +154,7 @@ export default function Sidebar({ app }) {
   const [tab, setTab] = useState("parts");
   const [filter, setFilter] = useState("");
   return (
-    <aside className="flex w-[260px] shrink-0 flex-col border-r border-line bg-panel">
+    <aside className="flex w-[210px] shrink-0 flex-col border-r xl:w-[260px] border-line bg-panel">
       <div className="flex gap-1 px-2 pt-2" role="tablist">
         {[
           ["parts", t("parts.title")],

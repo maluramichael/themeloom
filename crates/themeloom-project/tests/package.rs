@@ -493,3 +493,22 @@ fn windows_installs_and_uninstalls_the_theme() {
     assert!(!theme.exists() && !folder.exists());
     assert!(!run("reg.exe", key).0);
 }
+
+#[test]
+fn the_installer_can_be_left_out() {
+    let look = themeloom_project::Look::preset("flat").unwrap();
+    let p = themeloom_project::Project::generate("Plain", &look).unwrap();
+    let with = p.package().unwrap();
+    let without = p.package_with(false).unwrap();
+    let names: Vec<&str> = without.files().keys().map(String::as_str).collect();
+    assert_eq!(names, ["Plain.theme", "Plain/Plain.msstyles", "README.txt"]);
+    for name in &names[..2] {
+        assert_eq!(with.files()[*name], without.files()[*name], "{name}");
+    }
+    let text = |p: &themeloom_project::Package| {
+        String::from_utf8(p.files()["README.txt"].clone()).unwrap()
+    };
+    assert!(text(&with).contains("install.cmd") && text(&with).contains("uninstall.cmd"));
+    assert!(!text(&without).to_lowercase().contains("install.cmd"));
+    assert!(!text(&without).contains("installer"));
+}
