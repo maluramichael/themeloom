@@ -188,10 +188,10 @@ fn windows_switches_the_logon_screen_on_and_off() {
     let package = project(&dir, "Neon Night").package().unwrap();
     let original = text(&package, "Neon Night/logon.cmd");
     let winlogon = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon";
-    assert!(original.contains(winlogon) && original.contains("find \" 5.1.\""));
+    assert!(original.contains(winlogon) && original.contains("\"%FIND%\" \" 5.1.\""));
     let changed = original
         .replace(winlogon, KEY)
-        .replace("find \" 5.1.\"", "find \".\"");
+        .replace("\" 5.1.\"", "\".\"");
     let write = |name: &str, text: &str| {
         let file = dir.join(name);
         fs::write(&file, text.replace('\n', "\r\n")).unwrap();

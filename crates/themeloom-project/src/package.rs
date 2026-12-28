@@ -429,6 +429,8 @@ setlocal
 set "NAME={name}"
 set "KEY=HKLM\{WINLOGON_KEY}"
 set "EXE=%%SystemRoot%%\{THEMES_DIR}\%NAME%\logonui.exe"
+rem With its path, because Cygwin and Git bring another find.
+set "FIND=%SystemRoot%\system32\find.exe"
 if /i "%~1"=="on" goto on
 if /i "%~1"=="off" goto off
 if /i "%~1"=="ask" goto ask
@@ -436,7 +438,7 @@ echo Logon screen of %NAME%
 goto choose
 
 :ask
-ver | find " 5.1." >nul
+ver | "%FIND%" " 5.1." >nul
 if errorlevel 1 exit /b 0
 echo.
 echo This theme brings its own logon screen, for the welcome screen with the user
@@ -451,7 +453,7 @@ if "%~1"=="" pause
 exit /b 0
 
 :on
-ver | find " 5.1." >nul
+ver | "%FIND%" " 5.1." >nul
 if errorlevel 1 goto version
 if not exist "%SystemRoot%\{THEMES_DIR}\%NAME%\logonui.exe" goto missing
 reg add "%KEY%" /v UIHost /t REG_EXPAND_SZ /d "\"%EXE%\"" /f >nul
@@ -461,7 +463,7 @@ exit /b 0
 
 :off
 rem Another logon screen stays.
-reg query "%KEY%" /v UIHost 2>nul | find /i "\Themes\%NAME%\logonui.exe" >nul
+reg query "%KEY%" /v UIHost 2>nul | "%FIND%" /i "\Themes\%NAME%\logonui.exe" >nul
 if errorlevel 1 exit /b 0
 reg add "%KEY%" /v UIHost /t REG_EXPAND_SZ /d logonui.exe /f >nul
 if errorlevel 1 goto failed
