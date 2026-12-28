@@ -4,14 +4,17 @@
 //! same bytes. `color` derives the palette and keeps text readable, `paint`
 //! draws, `sheet` holds what all parts share; `window`, `controls`, `taskbar`
 //! and `menu` write one group of parts each, bitmaps and INI together.
+//! `explorer` draws the Explorer bar, with rules written by `uifile`.
 
 mod color;
 mod controls;
+mod explorer;
 mod ini;
 mod menu;
 mod paint;
 mod sheet;
 mod taskbar;
+mod uifile;
 mod window;
 
 use std::collections::BTreeMap;
@@ -83,7 +86,7 @@ impl Look {
 }
 
 impl Project {
-    /// Draws a new style called `name`.
+    /// Draws a new style called `name`, with its Explorer bar.
     pub fn generate(name: &str, look: &Look) -> Result<Project, String> {
         look.check()?;
         let name = name.trim();
@@ -119,7 +122,10 @@ impl Project {
             style.set_bitmap(name, dib);
         }
         let style = finish_style(style, &manifest(name))?;
-        Ok(Project::new(style))
+        let mut project = Project::new(style);
+        let shell = explorer::draw(&palette);
+        project.shell.insert(SCHEME.into(), shell);
+        Ok(project)
     }
 }
 

@@ -4,7 +4,7 @@ use themeloom_core::color::Rgb;
 
 use super::color::{mix, Ramp, WHITE};
 use super::paint::{Coat, Format, Shape, Stroke};
-use super::sheet::{shade, Sheet, Side, State, FOUR, TOOL};
+use super::sheet::{double_chevron, shade, Sheet, Side, State, FOUR, TOOL};
 
 use State::*;
 
@@ -570,12 +570,6 @@ fn explorer_bar(s: &mut Sheet) {
         ((9.0, 4.5), (9.0, 9.0)),
     ];
     let six = [Normal, Hot, Pressed, Checked, HotChecked, Checked];
-    let double = |up: bool| -> [Stroke; 4] {
-        let (a, b) = if up { (8.5, 5.5) } else { (5.0, 8.0) };
-        let v = |y: f32| [((6.0, y), (9.0, y + b - a)), ((9.0, y + b - a), (12.0, y))];
-        let ([p, q], [r, t]) = (v(a), v(a + 4.0));
-        [p, q, r, t]
-    };
     let menu = super::sheet::chevron(Side::Down, 18, 18, 4.0);
     let close = icon(s, "ExplorerClose", &small, p.control, None, &cross);
     let pin = icon(s, "ExplorerPin", &six, p.control, None, &pin);
@@ -602,9 +596,16 @@ fn explorer_bar(s: &mut Sheet) {
             [2, 2, 2, 2],
         )
         .text(p.text);
-        for (what, up) in [("Collapse", true), ("Expand", false)] {
+        for (what, side) in [("Collapse", Side::Up), ("Expand", Side::Down)] {
             let name = format!("Group{what}{group}");
-            let pic = icon(s, &name, &small, ground, ink, &double(up));
+            let pic = icon(
+                s,
+                &name,
+                &small,
+                ground,
+                ink,
+                &double_chevron(side, 9.0, 9.0),
+            );
             s.true_size(&format!("ExplorerBar.{group}Group{what}"), &pic)
                 .top_right(-21, 3);
         }

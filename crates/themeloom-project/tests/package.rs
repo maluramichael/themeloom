@@ -501,8 +501,10 @@ fn the_installer_can_be_left_out() {
     let with = p.package().unwrap();
     let without = p.package_with(false).unwrap();
     let names: Vec<&str> = without.files().keys().map(String::as_str).collect();
-    assert_eq!(names, ["Plain.theme", "Plain/Plain.msstyles", "README.txt"]);
-    for name in &names[..2] {
+    let shell = "Plain/Shell/NormalColor/shellstyle.dll";
+    let style = "Plain/Plain.msstyles";
+    assert_eq!(names, ["Plain.theme", style, shell, "README.txt"]);
+    for name in &names[..3] {
         assert_eq!(with.files()[*name], without.files()[*name], "{name}");
     }
     let text = |p: &themeloom_project::Package| {

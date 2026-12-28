@@ -122,6 +122,21 @@ pub fn chevron(side: Side, w: i32, h: i32, reach: f32) -> [Stroke; 2] {
     [(at(-half, -reach), tip), (tip, at(-half, reach))]
 }
 
+/// Two small arrows below each other around a center, for sections that open
+/// and close.
+pub fn double_chevron(side: Side, cx: f32, cy: f32) -> [Stroke; 4] {
+    let (from, to) = match side {
+        Side::Up => (-0.5, -3.5),
+        _ => (-4.0, -1.0),
+    };
+    let v = |y: f32| {
+        let tip = (cx, cy + y + to - from);
+        [((cx - 3.0, cy + y), tip), (tip, (cx + 3.0, cy + y))]
+    };
+    let ([a, b], [c, d]) = (v(from), v(from + 4.0));
+    [a, b, c, d]
+}
+
 pub struct Sheet<'a> {
     pub p: Palette,
     pub size: &'static Size,

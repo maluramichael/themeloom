@@ -29,12 +29,13 @@ fn generate_build_info_preview() {
     let args = "generate mine --color #c02040 --gloss 0.6 --radius 5 --glow 0.2 --dark";
     ok(&dir, &args.split(' ').collect::<Vec<_>>());
     ok(&dir, &["build", "mine", "Mine.msstyles"]);
+    assert!(dir.join("Shell/NormalColor/shellstyle.dll").is_file());
     for path in ["mine", "Mine.msstyles"] {
         let info = ok(&dir, &["info", path]);
         assert!(info.contains("mine"), "{info}");
         assert!(info.contains("ExtraLargeFonts"), "{info}");
         assert!(!info.to_lowercase().contains("missing"), "{info}");
-        for scene in ["desktop", "controls", "startmenu"] {
+        for scene in ["desktop", "controls", "startmenu", "explorerbar"] {
             ok(&dir, &["preview", path, "shot.png", "--scene", scene]);
             let png = fs::read(dir.join("shot.png")).unwrap();
             assert!(png.starts_with(b"\x89PNG"));

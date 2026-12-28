@@ -37,7 +37,7 @@ A style recolored to violet, running on a real Windows XP SP3 machine:
 
 The [command line tool](#building) does the same without a window.
 
-Not there yet: the logon screen, and an Explorer bar for generated styles. Desktop icons and the screen saver of a theme can only be set in the project folder, not in the app.
+Not there yet: the logon screen. Desktop icons and the screen saver of a theme can only be set in the project folder, not in the app.
 
 ## Theme projects in git
 
@@ -148,7 +148,7 @@ themeloom build mytheme MyTheme.msstyles
 | `--dark`, `--light` | light text on dark windows, or the other way round |
 | `--name` | name of the style, otherwise the name of the folder |
 
-It covers windows, taskbar, start menu and all common controls in XP's three font sizes. Text keeps a contrast of at least 4.5:1 whatever the color. The same parameters always give the same files. Generated styles have no `shellstyle.dll` yet, and they have not been tried on a real XP machine so far.
+It covers windows, taskbar, start menu and all common controls in XP's three font sizes, and the [Explorer bar](#explorer-bar) with the category view of the Control Panel. Text keeps a contrast of at least 4.5:1 whatever the color. The same parameters always give the same files. Generated styles have not been tried on a real XP machine so far.
 
 ## Building on another style
 
