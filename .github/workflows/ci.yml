@@ -64,7 +64,7 @@ jobs:
       - name: Install and uninstall an exported theme
         if: runner.os == 'Windows'
         timeout-minutes: 5
-        run: cargo test -p themeloom-project --locked --features install-test --test package windows_ -- --nocapture
+        run: cargo test -p themeloom-project --locked --features install-test --test package --test logon windows_ -- --nocapture
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
